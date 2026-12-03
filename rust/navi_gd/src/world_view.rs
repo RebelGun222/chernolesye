@@ -18,7 +18,7 @@ use crate::paint::*;
 /// Освещение точки мира: (яркость, тёплая добавка).
 pub fn light_at(s: &GameState, x: f32, y: f32, time: f32) -> (f32, Rgb) {
     let room = s.current_room();
-    let mut bright = s.floor.theme.light.ambient_strength * 0.8;
+    let mut bright = s.floor.theme.light.ambient_strength * 1.25;
     let mut tint = Rgb(0.0, 0.0, 0.0);
     let flicker = 1.0 + 0.07 * (time * 9.0 + x * 1.7 + y * 0.9).sin();
     for p in &room.props {
@@ -261,7 +261,7 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
                 // полоска здоровья
                 if e.hp < e.max_hp && e.kind != navi_core::world::EnemyKind::Likho {
                     let w = 36.0 * sp.scale.max(1.0);
-                    let top = feet - Vector2::new(w / 2.0, 190.0 * CHAR_SCALE * sp.scale);
+                    let top = feet - Vector2::new(w / 2.0, 170.0 * CHAR_SCALE * sp.scale);
                     p.rect(top, Vector2::new(w, 4.0), col(palette::SOOT));
                     p.rect(top, Vector2::new(w * (e.hp / e.max_hp).max(0.0), 4.0), col(palette::BLOOD));
                 }

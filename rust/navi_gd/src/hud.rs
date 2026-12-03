@@ -243,7 +243,7 @@ fn draw_bottom(p: &mut Painter, s: &GameState, time: f32) {
                 p.text(pos + Vector2::new(size - 22.0, 14.0), &cost, 10, col(if pl.spirit >= d.cost { palette::NAV.scale(1.6) } else { palette::BLOOD.scale(1.6) }));
                 let cdmax = d.cooldown * (1.0 - b.cdr);
                 cooldown_cover(p, pos, size, pl.cooldowns[slot] / cdmax.max(0.01), pl.cooldowns[slot]);
-                p.text_centered(pos.x + size / 2.0, pos.y + size + 14.0, d.name, 11, col(palette::BONE.scale(0.9)));
+                p.text_wrapped(pos + Vector2::new(0.0, size + 13.0), d.name, 10, col(palette::BONE.scale(0.9)), 13);
             }
             None => {
                 slot_box(p, pos, size, palette::SOOT.scale(2.0));

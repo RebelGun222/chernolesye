@@ -14,7 +14,7 @@ pub const ORIGIN: (f32, f32) = (40.0, 72.0);
 /// Масштаб арта окружения (нарисован в 2× под тайл 112×88).
 pub const SPRITE_SCALE: f32 = 0.465;
 /// Масштаб персонажей.
-pub const CHAR_SCALE: f32 = 0.42;
+pub const CHAR_SCALE: f32 = 0.55;
 
 pub fn col(c: Rgb) -> Color {
     Color::from_rgb(c.0.clamp(0.0, 1.0), c.1.clamp(0.0, 1.0), c.2.clamp(0.0, 1.0))
