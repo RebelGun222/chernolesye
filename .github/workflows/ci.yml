@@ -60,7 +60,7 @@ jobs:
               -- --demo "$@" > "frames/$name.log" 2>&1 || true; grep -E "ERROR|panic" "frames/$name.log" | grep -v f_wav | head -10 || true
             for f in 20 60 100 140; do
               src=$(printf "%s/frames/%s%08d.png" "$PWD" "$name" "$f")
-              [ -f "$src" ] && cp "$src" "shots/${name}_$f.png"
+              if [ -f "$src" ]; then cp "$src" "shots/${name}_$f.png"; fi
             done
           }
           shoot combat --room=combat --build=bogatyr --seed=7
