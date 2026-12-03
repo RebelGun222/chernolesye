@@ -1,4 +1,4 @@
 [gd_scene format=3]
 
-[node name="Main" type="GameView"]
+[node name="Main" type="ChernolesyeGame"]
 seed = 0

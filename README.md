@@ -14,15 +14,22 @@
 | E | ларь, капище, колодец, коробейник |
 | Enter | новый забег после смерти или победы |
 
-## Готовый .exe
-Каждый пуш собирает Windows-версию в GitHub Actions: вкладка **Actions → последний запуск → артефакт `Chernolesye-windows`**.
-Тег `v*` (например, `v0.1.0`) публикует сборку в **Releases**.
+## Готовые сборки
+Каждый пуш собирает игру в GitHub Actions: **Actions → последний запуск → Artifacts**.
+- `Chernolesye-windows` — `Chernolesye.exe` + `navi_gd.dll` (держать в одной папке);
+- `Chernolesye-macos` — `Chernolesye.app` в zip, универсальная (Intel + Apple Silicon).
+
+Тег `v*` (например, `v0.1.0`) публикует обе сборки в **Releases**.
+
+**macOS:** сборка не подписана сертификатом Apple, поэтому при первом запуске:
+правый клик по `Chernolesye.app` → «Открыть», либо в Терминале `xattr -cr Chernolesye.app`.
 
 ## Сборка у себя
 ```bash
 # 1. Rust-библиотека → godot/bin
 ./scripts/build_dev.sh          # Linux/macOS
 ./scripts/build_dev.ps1         # Windows (PowerShell)
+./scripts/build_mac.sh          # macOS, универсальная библиотека
 # 2. Открыть папку godot/ в Godot 4.7 и нажать F5
 ```
 Тесты логики (не нужен Godot): `cd rust && cargo test -p navi_core`

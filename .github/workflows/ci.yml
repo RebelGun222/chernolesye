@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   GODOT_VERSION: "4.7.2"
 
@@ -13,7 +16,7 @@ jobs:
     name: Тесты ядра (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -25,12 +28,12 @@ jobs:
         working-directory: rust
         run: cargo build -p navi_gd
 
-  windows-exe:
-    name: Сборка Chernolesye.exe
+  windows:
+    name: Сборка Windows (.exe)
     runs-on: windows-latest
     needs: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -59,19 +62,91 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
-          & $env:GODOT --headless --path godot --import
-          & $env:GODOT --headless --path godot --export-release "Windows Desktop" ../build/Chernolesye.exe
-          Copy-Item godot\bin\navi_gd.dll build\ -Force
+          & $env:GODOT --headless --path godot --import 2>&1 | Tee-Object import.log
+          & $env:GODOT --headless --path godot --export-release "Windows Desktop" ../build/Chernolesye.exe 2>&1 | Tee-Object export.log
           Get-ChildItem build
           if (!(Test-Path build\Chernolesye.exe)) { throw "exe не собран" }
+          if (Select-String -Path import.log,export.log -Pattern "ChernolesyeGame" -SimpleMatch -Quiet) { throw "ошибка регистрации класса игры" }
 
-      - uses: actions/upload-artifact@v4
+      - name: Проверочный запуск игры (5 с, без окна)
+        shell: pwsh
+        run: |
+          & .\build\Chernolesye.exe --headless --quit-after 300 2>&1 | Tee-Object run.log
+          if (!(Select-String -Path run.log -Pattern "Initialize godot-rust" -Quiet)) { throw "Rust-библиотека не загрузилась" }
+          if (Select-String -Path run.log -Pattern "ERROR" -Quiet) { throw "ошибки при запуске" }
+
+      - uses: actions/upload-artifact@v5
         with:
           name: Chernolesye-windows
-          path: build/
+          path: |
+            build/Chernolesye.exe
+            build/*.dll
+
+      - name: Zip для релиза
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: Compress-Archive -Path build\Chernolesye.exe,build\*.dll -DestinationPath Chernolesye-windows.zip
 
       - name: Релиз (по тегу v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/*
+          files: Chernolesye-windows.zip
+
+  macos:
+    name: Сборка macOS (.app)
+    runs-on: macos-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Сборка универсальной dylib (Intel + Apple Silicon)
+        run: ./scripts/build_mac.sh
+
+      - name: Скачать Godot и шаблоны экспорта
+        run: |
+          v="$GODOT_VERSION"
+          base="https://github.com/godotengine/godot/releases/download/$v-stable"
+          curl -fsSL "$base/Godot_v$v-stable_macos.universal.zip" -o godot.zip
+          curl -fsSL "$base/Godot_v$v-stable_export_templates.tpz" -o templates.zip
+          unzip -q godot.zip -d godot_bin
+          unzip -q templates.zip -d tpl
+          dest="$HOME/Library/Application Support/Godot/export_templates/$v.stable"
+          mkdir -p "$dest"
+          cp -R tpl/templates/* "$dest/"
+          echo "GODOT=$PWD/godot_bin/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+
+      - name: Импорт и экспорт
+        run: |
+          mkdir -p build
+          "$GODOT" --headless --path godot --import 2>&1 | tee import.log
+          "$GODOT" --headless --path godot --export-release "macOS" ../build/Chernolesye-macOS.zip 2>&1 | tee export.log
+          ls -la build
+          test -f build/Chernolesye-macOS.zip
+          if grep -q "ChernolesyeGame" import.log export.log; then echo "ошибка регистрации класса игры"; exit 1; fi
+
+      - name: Проверочный запуск игры (5 с, без окна)
+        run: |
+          mkdir -p run && unzip -q build/Chernolesye-macOS.zip -d run
+          app=$(find run -maxdepth 2 -name "*.app" | head -1)
+          bin=$(find "$app/Contents/MacOS" -type f | head -1)
+          "$bin" --headless --quit-after 300 2>&1 | tee run.log
+          grep -q "Initialize godot-rust" run.log || { echo "Rust-библиотека не загрузилась"; exit 1; }
+          if grep -q "ERROR" run.log; then echo "ошибки при запуске"; exit 1; fi
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Chernolesye-macos
+          path: build/Chernolesye-macOS.zip
+
+      - name: Релиз (по тегу v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/Chernolesye-macOS.zip

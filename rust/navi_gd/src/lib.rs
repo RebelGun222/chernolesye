@@ -1,6 +1,6 @@
 //! GDExtension «Чернолесья».
 //!
-//! Один узел — [`GameView`] (наследник `Node2D`). Он:
+//! Один узел — [`ChernolesyeGame`] (наследник `Node2D`). Он:
 //! - собирает ввод (WASD, мышь, Q/R/F, E, Enter);
 //! - крутит симуляцию `navi_core` фиксированным шагом 60 Гц;
 //! - рисует комнату «плейсхолдер-графикой» через `_draw` с поддельным освещением —
@@ -49,7 +49,7 @@ struct Edges {
 
 #[derive(GodotClass)]
 #[class(base = Node2D)]
-pub struct GameView {
+pub struct ChernolesyeGame {
     base: Base<Node2D>,
     /// Сид забега. 0 — случайный.
     #[export]
@@ -65,7 +65,7 @@ pub struct GameView {
 }
 
 #[godot_api]
-impl INode2D for GameView {
+impl INode2D for ChernolesyeGame {
     fn init(base: Base<Node2D>) -> Self {
         Self {
             base,
@@ -130,7 +130,7 @@ impl INode2D for GameView {
     }
 }
 
-impl GameView {
+impl ChernolesyeGame {
     fn make_label(&mut self, pos: Vector2, size: Vector2, font_size: i32) -> Gd<Label> {
         let mut l = Label::new_alloc();
         l.set_position(pos);
