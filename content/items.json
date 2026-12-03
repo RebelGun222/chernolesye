@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "items": [
+    {"id":"rusty_sword","name":"Ржавый харалужный меч","slot":"Weapon","weapon":"Sword","aff":[2,0,1,0],"lore":"Клинок дружинника, что не вернулся из Чернолесья."},
+    {"id":"rune_axe","name":"Рунный топор","slot":"Weapon","weapon":"Axe","aff":[4,4,0,0],"lore":"На тёмной стали горят резы Перуна."},
+    {"id":"bearded_axe","name":"Бородовидная секира","slot":"Weapon","weapon":"Axe","aff":[3,0,0,0],"lore":"Ею рубили частокол — и тех, кто за ним."},
+    {"id":"shestoper","name":"Шестопёр","slot":"Weapon","weapon":"Mace","aff":[4,0,0,0],"lore":"Шесть перьев железа — шесть сломанных щитов."},
+    {"id":"kisten","name":"Кистень","slot":"Weapon","weapon":"Mace","aff":[2,0,1,0],"lore":"Оружие лихих людей с большой дороги."},
+    {"id":"bear_spear","name":"Рогатина на медведя","slot":"Weapon","weapon":"Spear","aff":[1,0,2,0],"lore":"Медведь был не один."},
+    {"id":"yew_bow","name":"Тисовый лук","slot":"Weapon","weapon":"Bow","aff":[0,0,3,0],"lore":"Тетива из жил лося."},
+    {"id":"raven_staff","name":"Посох с вороньим черепом","slot":"Weapon","weapon":"Staff","aff":[0,2,0,1],"lore":"Ворон всё ещё смотрит."},
+    {"id":"ash_staff","name":"Ясеневый посох","slot":"Weapon","weapon":"Staff","aff":[0,3,0,0],"lore":"Срезан в купальскую ночь."},
+    {"id":"mara_sickle","name":"Серп Мары","slot":"Weapon","weapon":"Sword","aff":[0,0,1,3],"lore":"Холодный, как зимняя полночь."},
+    {"id":"brass_harness","name":"Латунная сбруя","slot":"Armor","aff":[0,0,4,0],"hp":10,"cdr_pct":10,"lore":"Рунный механизм подаёт силу по медным трубкам."},
+    {"id":"druzhina_mail","name":"Кольчуга дружинника","slot":"Armor","aff":[2,0,0,0],"hp":20,"lore":"Кольца кое-где порваны когтями."},
+    {"id":"wolf_pelt","name":"Волчья шкура","slot":"Armor","aff":[1,0,2,0],"speed_pct":10,"atk_speed_pct":10,"lore":"Пахнет лесом и кровью."},
+    {"id":"embroidered_shirt","name":"Обережная рубаха","slot":"Armor","aff":[0,2,0,0],"hp":5,"cdr_pct":10,"lore":"Вышивка по вороту не пускает нечисть."},
+    {"id":"shroud","name":"Саван","slot":"Armor","aff":[0,0,0,2],"hp":10,"lore":"Тот, кто его носил, ушёл сам."},
+    {"id":"birch_armor","name":"Берестяной доспех","slot":"Armor","aff":[0,1,1,0],"hp":10,"speed_pct":5,"lore":"Лёгкий, шуршит при каждом шаге."},
+    {"id":"perun_axe_pendant","name":"Перунов топорик","slot":"Amulet","aff":[2,1,0,0],"damage_pct":5,"lore":"Бронзовая подвеска-топорик."},
+    {"id":"lunnitsa","name":"Лунница","slot":"Amulet","aff":[0,1,0,1],"cdr_pct":10,"lore":"Серебряный полумесяц, тёплый в темноте."},
+    {"id":"wolf_fang","name":"Волчий клык","slot":"Amulet","aff":[1,0,1,0],"damage_pct":10,"atk_speed_pct":5,"lore":"Вожак стаи."},
+    {"id":"teeth_necklace","name":"Ожерелье из зубов","slot":"Amulet","aff":[0,0,0,2],"lore":"Чьи — лучше не знать."},
+    {"id":"bird_amulet","name":"Утица-оберег","slot":"Amulet","aff":[0,2,1,0],"speed_pct":5,"lore":"Птица, что носит солнце через Навь."},
+    {"id":"firebird_feather","name":"Перо Жар-птицы","slot":"Relic","aff":[0,1,0,0],"grants":"SvarogFire","lore":"Светится даже в болотном тумане."},
+    {"id":"koschei_needle","name":"Кощеева игла в яйце","slot":"Relic","aff":[0,0,0,2],"grants":"DeathlessNeedle","lore":"Скорлупа треснула."},
+    {"id":"dead_water","name":"Мёртвая вода","slot":"Relic","aff":[1,0,0,1],"hp":15,"grants":"MaraHarvest","lore":"Сращивает раны. И не только раны."},
+    {"id":"razryv_grass","name":"Разрыв-трава","slot":"Relic","aff":[0,0,2,0],"grants":"Snare","lore":"Рвёт замки и цепи."},
+    {"id":"alatyr_shard","name":"Осколок Алатыря","slot":"Relic","aff":[2,2,0,0],"grants":"SvyatogorSlam","lore":"Бел-горюч камень, отец всех камней."},
+    {"id":"invisibility_cap","name":"Шапка-невидимка","slot":"Relic","aff":[0,1,2,0],"grants":"Morok","lore":"Потёртая, но работает."}
+  ]
+}

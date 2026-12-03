@@ -1,7 +1,7 @@
 """Окружение: тайлы пола, стены в перспективе 3/4, деревья тёмного леса, реквизит.
 
 Все картинки рисуются в 2× разрешении (тайл 112×88 → на экране 56×44).
-Запуск: python3 tools/gen_env.py  (пишет в godot/art/env/)
+Запуск: python3 tools/gen_env.py --output draft_env (новая папка, не игровые ресурсы)
 """
 import math
 import os
@@ -9,8 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from artlib import *
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "godot", "art", "env")
-os.makedirs(OUT, exist_ok=True)
+OUT = None
 TW, TH = 112, 88  # тайл, 2×
 WALL_FACE = 96  # высота лицевой грани стены, 2×
 
@@ -491,4 +490,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from stage_art import stage_cli
+    stage_cli("env", main, globals())

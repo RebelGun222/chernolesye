@@ -22,6 +22,7 @@ pub const PARTS: &[(&str, f32, f32)] = &[
     ("gear/nav_eyes", 27.0, 52.0),
     ("weapon/sword", 12.0, 11.0),
     ("weapon/axe", 14.0, 24.0),
+    ("weapon/rune_axe", 14.0, 24.0),
     ("weapon/mace", 14.0, 17.0),
     ("weapon/spear", 34.0, 9.0),
     ("weapon/bow", 24.0, 55.0),

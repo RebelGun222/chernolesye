@@ -81,12 +81,12 @@ pub fn class_def(id: ClassId) -> ClassDef {
         Outcast => ClassDef { id, name: "Изгой", desc: "Ни роду, ни племени. Всё ещё впереди.", passive_name: "Нечего терять", passive: P0, q: DesperateLunge, r: None, favored: &[] },
         Bogatyr => ClassDef { id, name: "Богатырь", desc: "Тяжёлое оружие, стойкость, сокрушительные удары.", passive_name: "Мать-сыра земля: +30 здоровья, тяжёлые удары сильнее отбрасывают", passive: Passive { hp: 30, knockback_mult: 1.5, hitstop_bonus: 2, ..P0 }, q: SvyatogorSlam, r: Some(BogatyrCharge), favored: &[Axe, Mace] },
         Volkhv => ClassDef { id, name: "Волхв", desc: "Стихии Перуна, Сварога и Мары.", passive_name: "Слово волхва: −20 % перезарядки, быстрее копится дух", passive: Passive { cdr: 0.2, spirit_regen: 7.0, ..P0 }, q: PerunArrow, r: Some(MaraBreath), favored: &[Staff] },
-        Sledopyt => ClassDef { id, name: "Следопыт", desc: "Лук, ловушки и скорость.", passive_name: "Лесная тропа: +15 % скорости", passive: Passive { speed_mult: 1.15, attack_speed: 1.1, ..P0 }, q: ArrowFan, r: Some(WolfLeap), favored: &[Bow, Spear] },
+        Sledopyt => ClassDef { id, name: "Механик", desc: "Техномагические механизмы, ловушки и скорость.", passive_name: "Лесная тропа: +15 % скорости", passive: Passive { speed_mult: 1.15, attack_speed: 1.1, ..P0 }, q: ArrowFan, r: Some(WolfLeap), favored: &[Bow, Spear] },
         Naviy => ClassDef { id, name: "Навий", desc: "Сила мёртвых: вампиризм и кровавые обряды.", passive_name: "Навья жажда: 8 % вампиризма", passive: Passive { lifesteal: 0.08, ..P0 }, q: MaraHarvest, r: Some(BloodRite), favored: &[Sword, Staff] },
         VityazPeruna => ClassDef { id, name: "Витязь Перуна", desc: "Воин-громовержец: удары оружием рождают молнии.", passive_name: "Гром в клинке: +10 % урона, +15 здоровья", passive: Passive { hp: 15, damage_mult: 1.1, hitstop_bonus: 1, ..P0 }, q: ThunderStrike, r: Some(SvyatogorSlam), favored: &[Sword, Axe, Mace] },
-        Ushkuynik => ClassDef { id, name: "Ушкуйник", desc: "Речной разбойник: налетел, ударил, исчез.", passive_name: "Лихой набег: +10 % скорости, +10 % урона", passive: Passive { speed_mult: 1.1, damage_mult: 1.1, attack_speed: 1.1, ..P0 }, q: RiverRaid, r: Some(BogatyrCharge), favored: &[Axe, Spear] },
+        Ushkuynik => ClassDef { id, name: "Кузнец-механик", desc: "Сталь и механизмы усиливают ближний бой.", passive_name: "Лихой набег: +10 % скорости, +10 % урона", passive: Passive { speed_mult: 1.1, damage_mult: 1.1, attack_speed: 1.1, ..P0 }, q: RiverRaid, r: Some(BogatyrCharge), favored: &[Axe, Spear] },
         Volkolak => ClassDef { id, name: "Волколак", desc: "Наполовину зверь. Чем больше крови, тем сильнее.", passive_name: "Звериная кровь: 6 % вампиризма, +20 здоровья", passive: Passive { lifesteal: 0.06, hp: 20, ..P0 }, q: WolfFrenzy, r: Some(MaraHarvest), favored: &[Fists, Axe] },
-        Morochnik => ClassDef { id, name: "Морочник", desc: "Наводит морок, бьёт из тумана.", passive_name: "Туман: +10 % скорости, −10 % перезарядки", passive: Passive { speed_mult: 1.1, cdr: 0.1, ..P0 }, q: Morok, r: Some(PerunArrow), favored: &[Bow, Staff] },
+        Morochnik => ClassDef { id, name: "Рунный инженер", desc: "Соединяет руническую магию и механизмы.", passive_name: "Туман: +10 % скорости, −10 % перезарядки", passive: Passive { speed_mult: 1.1, cdr: 0.1, ..P0 }, q: Morok, r: Some(PerunArrow), favored: &[Bow, Staff] },
         KoshcheyUchenik => ClassDef { id, name: "Кощеев ученик", desc: "Знает, где спрятана смерть. И свою, и чужую.", passive_name: "Бессмертие взаймы: 5 % вампиризма, −15 % перезарядки", passive: Passive { lifesteal: 0.05, cdr: 0.15, ..P0 }, q: DeathlessNeedle, r: Some(NavWisps), favored: &[Staff] },
         Tat => ClassDef { id, name: "Тать", desc: "Ночной убийца: ножи, кровь, скорость.", passive_name: "Ночной промысел: +15 % урона, +5 % скорости", passive: Passive { damage_mult: 1.15, speed_mult: 1.05, attack_speed: 1.15, ..P0 }, q: NightKnives, r: Some(WolfLeap), favored: &[Sword, Bow] },
     }
@@ -303,6 +303,16 @@ mod tests {
         assert_eq!(b.r, Some(SkillId::BogatyrCharge)); // 6 очков Силы
         assert!(b.damage_mult > 1.15); // любимое оружие + порог
         assert!(b.max_hp > BASE_HP + 30.0);
+    }
+
+    #[test]
+    fn rune_axe_forms_hybrid_without_class_selection() {
+        let mut eq = Equipment::default();
+        eq.equip(item("rune_axe").unwrap());
+        let b = compute_build(&eq, [0; 4]);
+        assert_eq!(b.class, ClassId::VityazPeruna);
+        assert_eq!(b.weapon, WeaponKind::Axe);
+        assert_eq!(b.q, SkillId::ThunderStrike);
     }
 
     #[test]

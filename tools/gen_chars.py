@@ -4,7 +4,7 @@
 в игре зеркалится. Масштаб 2×. Генератор также пишет rust/navi_gd/src/rig_data.rs —
 таблицу «ключ части → пивот», чтобы картинки и скелет не расходились.
 
-Запуск: python3 tools/gen_chars.py  (пишет в godot/art/chars/)
+Запуск: python3 tools/gen_chars.py --output draft_chars (новая папка, не игровые ресурсы)
 """
 import math
 import os
@@ -13,8 +13,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from artlib import *
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-OUT = os.path.join(ROOT, "godot", "art", "chars")
-RIG_RS = os.path.join(ROOT, "rust", "navi_gd", "src", "rig_data.rs")
+OUT = None
+RIG_RS = None
 
 PARTS = []  # (ключ, пивот_x, пивот_y)
 
@@ -467,4 +467,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from stage_art import stage_cli
+    stage_cli("chars", main, globals())

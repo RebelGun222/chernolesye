@@ -329,6 +329,10 @@ fn candidates(room: &Room, placement: Placement, blocks: bool) -> Vec<(i32, i32)
             if !room.is_plain_floor(x, y) {
                 continue;
             }
+            // Оставляем свободную площадку для появления Лиха.
+            if room.kind == RoomKind::Boss && (x - CENTER.0).abs() <= 1 && (y - CENTER.1).abs() <= 1 {
+                continue;
+            }
             let clearance = if blocks { 2 } else { 0 };
             if room.near_door(x, y, clearance) {
                 continue;
@@ -348,7 +352,10 @@ fn candidates(room: &Room, placement: Placement, blocks: bool) -> Vec<(i32, i32)
 }
 
 pub fn place_props(room: &mut Room, rng: &mut Rng) {
-    let mut rules: Vec<PropRule> = prop_rules(room.kind).to_vec();
+    let mut rules: Vec<PropRule> = prop_rules(room.kind).iter().copied().filter(|r| {
+        // Деревья и пни принадлежат открытому окружению, а не интерьеру избы.
+        !(room.shape == RoomShape::PillarHall && matches!(r.kind, PropKind::Spruce | PropKind::DeadOak | PropKind::Stump))
+    }).collect();
     // Декор всегда в самом конце, чтобы не занимать места под геймплейный реквизит.
     rules.sort_by_key(|r| prop_def(r.kind).decor);
     for rule in rules {
@@ -389,7 +396,7 @@ pub fn place_spawns(room: &mut Room, rng: &mut Rng) {
     }
     let mut cands: Vec<(i32, i32)> = (1..ROOM_H - 1)
         .flat_map(|y| (1..ROOM_W - 1).map(move |x| (x, y)))
-        .filter(|&(x, y)| room.passable(x, y) && !room.near_door(x, y, 4))
+        .filter(|&(x, y)| room.is_plain_floor(x, y) && !room.near_door(x, y, 4))
         .collect();
     rng.shuffle(&mut cands);
     let want = (count + elites) as usize;
@@ -450,6 +457,21 @@ mod tests {
             assert!(s.props.iter().any(|p| p.kind == PropKind::Altar));
             let m = build_room(RoomKind::Merchant, [false, false, true, false], &mut rng);
             assert!(m.props.iter().any(|p| p.kind == PropKind::PeddlerPack));
+        }
+    }
+
+    #[test]
+    fn environment_matches_shape_and_spawns_are_clear() {
+        let mut rng = Rng::new(782);
+        for i in 0..500 {
+            let room = build_room(ALL_KINDS[i % ALL_KINDS.len()], [true, true, true, true], &mut rng);
+            if room.shape == RoomShape::PillarHall {
+                assert!(!room.props.iter().any(|p| matches!(p.kind, PropKind::Spruce | PropKind::DeadOak | PropKind::Stump)));
+            }
+            for spawn in &room.spawns {
+                assert!(room.is_plain_floor(spawn.x, spawn.y));
+                assert!(room.passable(spawn.x, spawn.y));
+            }
         }
     }
 
