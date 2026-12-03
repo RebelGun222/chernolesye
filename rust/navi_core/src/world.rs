@@ -31,6 +31,8 @@ pub struct Input {
     pub attack: bool,
     pub skill: [bool; 3],
     pub interact: bool,
+    /// Рывок (Shift / Пробел).
+    pub dash: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -96,6 +98,21 @@ pub struct Enemy {
     pub flash: u16,
     /// Чередование атак у Лиха.
     pub pattern: u8,
+    /// Скорость за последний шаг (тайлы/с) — для анимации ходьбы.
+    pub vel: V2,
+    /// Фаза шага для анимации ходьбы.
+    pub walk_phase: f32,
+    /// Куда смотрит (−1 влево, +1 вправо).
+    pub facing_x: f32,
+}
+
+/// Труп для анимации смерти.
+#[derive(Clone, Copy, Debug)]
+pub struct Corpse {
+    pub kind: EnemyKind,
+    pub pos: V2,
+    pub facing_x: f32,
+    pub age: f32,
 }
 
 // ---------------------------------------------------------------------------
@@ -186,6 +203,15 @@ pub struct Player {
     pub iframes: u16,
     pub buffs: Vec<(BuffKind, f32)>,
     pub hazard_tick: f32,
+    /// Скорость за последний шаг (тайлы/с).
+    pub vel: V2,
+    pub walk_phase: f32,
+    /// Перезарядка рывка (Shift/Пробел).
+    pub dash_cd: f32,
+    /// Накопитель для скорости атаки (дробные кадры).
+    pub attack_accum: f32,
+    /// Сколько секунд назад получил урон (для анимации).
+    pub hurt_timer: f32,
 }
 
 pub const PLAYER_RADIUS: f32 = 0.3;
@@ -237,6 +263,7 @@ pub struct GameState {
     pub projectiles: Vec<Projectile>,
     pub zones: Vec<Zone>,
     pub effects: Vec<Effect>,
+    pub corpses: Vec<Corpse>,
     pub log: Vec<String>,
     pub hitstop: u16,
     pub shake: f32,
@@ -274,6 +301,11 @@ impl GameState {
                 iframes: 0,
                 buffs: Vec::new(),
                 hazard_tick: 0.0,
+                vel: V2::ZERO,
+                walk_phase: 0.0,
+                dash_cd: 0.0,
+                attack_accum: 0.0,
+                hurt_timer: 10.0,
             },
             room: start,
             visited: vec![false; n],
@@ -282,6 +314,7 @@ impl GameState {
             projectiles: Vec::new(),
             zones: Vec::new(),
             effects: Vec::new(),
+            corpses: Vec::new(),
             log: vec![format!("{} — {}", floor.theme.name, floor.theme.blurb)],
             hitstop: 0,
             shake: 0.0,
@@ -328,6 +361,7 @@ impl GameState {
         self.projectiles.clear();
         self.zones.clear();
         self.enemies.clear();
+        self.corpses.clear();
         let first = !self.visited[idx];
         self.visited[idx] = true;
         let kind = self.current_room().kind;
@@ -363,6 +397,9 @@ impl GameState {
                 slow: 0.0,
                 flash: 0,
                 pattern: 0,
+                vel: V2::ZERO,
+                walk_phase: 0.0,
+                facing_x: 1.0,
             });
             self.next_id += 1;
         }
@@ -459,6 +496,9 @@ impl GameState {
             *c = (*c - DT).max(0.0);
         }
         self.player.iframes = self.player.iframes.saturating_sub(1);
+        self.player.dash_cd = (self.player.dash_cd - DT).max(0.0);
+        self.player.hurt_timer += DT;
+        let pos_before = self.player.pos;
         self.player.buffs.iter_mut().for_each(|(_, t)| *t -= DT);
         self.player.buffs.retain(|(_, t)| *t > 0.0);
         self.player.spirit = (self.player.spirit + self.player.build.spirit_regen * DT).min(MAX_SPIRIT);
@@ -467,9 +507,20 @@ impl GameState {
             self.interact();
         }
 
+        // Рывок Shift/Пробел: отменяет удар, но не каст.
+        if input.dash && self.player.dash.is_none() && self.player.cast.is_none() && self.player.dash_cd <= 0.0 {
+            let dir = if input.move_dir.len() > 0.1 { input.move_dir.norm() } else { self.player.facing };
+            let distance = self.player.build.dash_distance;
+            self.player.combo = ComboState { swing_id: self.player.combo.swing_id, ..ComboState::default() };
+            self.player.dash = Some(DashState { dir, remaining: distance, width: 0.0, damage: 0.0, element: Element::Physical, hit: Vec::new(), repeats: 0, distance });
+            self.player.dash_cd = self.player.build.dash_cooldown;
+            self.player.iframes = self.player.iframes.max(14);
+        }
+
         // рывок имеет приоритет над всем
         if self.player.dash.is_some() {
             self.update_dash();
+            self.track_player_motion(pos_before);
             return;
         }
 
@@ -486,6 +537,7 @@ impl GameState {
             }
             cast.frame += 1;
             self.player.cast = if cast.frame >= def.cast_windup + def.cast_recovery || self.player.dash.is_some() { None } else { Some(cast) };
+            self.track_player_motion(pos_before);
             return;
         }
 
@@ -498,12 +550,20 @@ impl GameState {
                 self.begin_swing();
             }
         }
-        let before = self.player.combo.swing_id;
-        self.player.combo.tick(combo);
-        if self.player.combo.swing_id != before {
-            self.begin_swing();
+        // Скорость атаки: за шаг проигрываем attack_speed кадров (дробная часть копится).
+        self.player.attack_accum += self.player.build.attack_speed;
+        while self.player.attack_accum >= 1.0 {
+            self.player.attack_accum -= 1.0;
+            let before = self.player.combo.swing_id;
+            self.player.combo.tick(combo);
+            if self.player.combo.swing_id != before {
+                self.begin_swing();
+            }
+            self.resolve_swing();
         }
-        self.resolve_swing();
+        if !self.player.combo.playing {
+            self.player.attack_accum = 0.0;
+        }
 
         // движение
         let tile = self.tile_at(self.player.pos);
@@ -523,6 +583,13 @@ impl GameState {
         } else {
             self.player.hazard_tick = 0.0;
         }
+        self.track_player_motion(pos_before);
+    }
+
+    fn track_player_motion(&mut self, before: V2) {
+        let d = self.player.pos - before;
+        self.player.vel = d * (1.0 / DT);
+        self.player.walk_phase += d.len() * 2.2;
     }
 
     fn begin_swing(&mut self) {
@@ -777,6 +844,7 @@ impl GameState {
         let real = dmg * (1.0 - self.player.ward());
         self.player.hp -= real;
         self.player.iframes = 40;
+        self.player.hurt_timer = 0.0;
         self.shake += 3.0;
         if let Some(src) = from {
             let away = (self.player.pos - src).norm();
@@ -797,6 +865,7 @@ impl GameState {
         for idx in 0..self.enemies.len() {
             let mut e = self.enemies[idx].clone();
             let def = enemy_def(e.kind);
+            let start_pos = e.pos;
             e.flash = e.flash.saturating_sub(1);
             e.slow = (e.slow - DT).max(0.0);
             let slow = if e.slow > 0.0 { 0.5 } else { 1.0 };
@@ -876,6 +945,13 @@ impl GameState {
                     }
                 }
             };
+            let d = e.pos - start_pos;
+            e.vel = d * (1.0 / DT);
+            e.walk_phase += d.len() * 2.2;
+            let fx = if d.x.abs() > 1e-3 { d.x } else { to_p.x };
+            if fx.abs() > 1e-3 {
+                e.facing_x = fx.signum();
+            }
             self.enemies[idx] = e;
         }
         // расталкиваем врагов, чтобы не слипались
@@ -902,6 +978,7 @@ impl GameState {
         while i < self.enemies.len() {
             if self.enemies[i].hp <= 0.0 {
                 let e = self.enemies.remove(i);
+                self.corpses.push(Corpse { kind: e.kind, pos: e.pos, facing_x: e.facing_x, age: 0.0 });
                 self.effects.push(Effect { kind: EffectKind::Ring { radius: 0.8 }, pos: e.pos, color: palette::NAV, age: 0.0, duration: 0.5 });
                 match e.kind {
                     EnemyKind::Likho => {
@@ -980,6 +1057,10 @@ impl GameState {
         for e in &mut self.effects {
             e.age += DT;
         }
+        for c in &mut self.corpses {
+            c.age += DT;
+        }
+        self.corpses.retain(|c| c.age < 6.0);
         self.effects.retain(|e| e.age < e.duration);
     }
 
@@ -1128,6 +1209,7 @@ mod tests {
                     attack: rng.chance(0.2),
                     skill: [rng.chance(0.02), rng.chance(0.02), rng.chance(0.02)],
                     interact: t % 30 == 0,
+                    dash: rng.chance(0.03),
                 };
                 gs.step(&input);
                 let p = gs.player.pos;
@@ -1174,6 +1256,9 @@ mod tests {
             slow: 0.0,
             flash: 0,
             pattern: 0,
+            vel: V2::ZERO,
+            walk_phase: 0.0,
+            facing_x: 1.0,
         });
         let aim = V2::new(12.0, 5.5);
         gs.step(&Input { aim, attack: true, ..Default::default() });
@@ -1195,5 +1280,43 @@ mod tests {
         let before = gs.player.equipment.ids();
         gs.step(&Input { interact: true, aim: spot, ..Default::default() });
         assert_ne!(gs.player.equipment.ids(), before);
+    }
+}
+
+#[cfg(test)]
+mod dash_tests {
+    use super::*;
+
+    #[test]
+    fn dash_moves_far_and_has_cooldown() {
+        let mut gs = GameState::new(21);
+        gs.player.pos = gs.free_spot_near((4, 5));
+        let start = gs.player.pos;
+        let inp = Input { move_dir: V2::new(1.0, 0.0), aim: V2::new(16.0, 5.5), dash: true, ..Default::default() };
+        gs.step(&inp);
+        for _ in 0..20 {
+            gs.step(&Input { aim: inp.aim, ..Default::default() });
+        }
+        assert!(gs.player.pos.x - start.x > 2.0, "рывок слишком короткий: {:?} → {:?}", start, gs.player.pos);
+        assert!(gs.player.dash_cd > 0.0);
+    }
+
+    #[test]
+    fn attack_speed_shortens_combo() {
+        let mut a = GameState::new(2);
+        let mut b = GameState::new(2);
+        b.player.build.attack_speed = 2.0;
+        let aim = V2::new(16.0, 5.5);
+        let frames = |gs: &mut GameState| {
+            gs.step(&Input { aim, attack: true, ..Default::default() });
+            let mut n = 1;
+            while gs.player.combo.playing && n < 500 {
+                gs.step(&Input { aim, ..Default::default() });
+                n += 1;
+            }
+            n
+        };
+        let (fa, fb) = (frames(&mut a), frames(&mut b));
+        assert!(fb * 10 < fa * 6, "скорость атаки не работает: {fa} vs {fb}");
     }
 }

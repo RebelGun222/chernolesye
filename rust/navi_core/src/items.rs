@@ -65,6 +65,8 @@ pub struct Item {
     pub damage_pct: i32,
     pub speed_pct: i32,
     pub cdr_pct: i32,
+    /// Скорость атаки, %.
+    pub atk_speed_pct: i32,
     pub grants: Option<SkillId>,
     pub lore: &'static str,
 }
@@ -79,6 +81,7 @@ const BASE: Item = Item {
     damage_pct: 0,
     speed_pct: 0,
     cdr_pct: 0,
+    atk_speed_pct: 0,
     grants: None,
     lore: "",
 };
@@ -100,14 +103,14 @@ pub static ITEMS: &[Item] = &[
     weapon("mara_sickle", "Серп Мары", WeaponKind::Sword, [0, 0, 1, 3], "Холодный, как зимняя полночь."),
     // --- Доспехи --------------------------------------------------------------
     Item { id: "druzhina_mail", name: "Кольчуга дружинника", slot: Slot::Armor, aff: [2, 0, 0, 0], hp: 20, lore: "Кольца кое-где порваны когтями.", ..BASE },
-    Item { id: "wolf_pelt", name: "Волчья шкура", slot: Slot::Armor, aff: [1, 0, 2, 0], speed_pct: 10, lore: "Пахнет лесом и кровью.", ..BASE },
+    Item { id: "wolf_pelt", name: "Волчья шкура", slot: Slot::Armor, aff: [1, 0, 2, 0], speed_pct: 10, atk_speed_pct: 10, lore: "Пахнет лесом и кровью.", ..BASE },
     Item { id: "embroidered_shirt", name: "Обережная рубаха", slot: Slot::Armor, aff: [0, 2, 0, 0], hp: 5, cdr_pct: 10, lore: "Вышивка по вороту не пускает нечисть.", ..BASE },
     Item { id: "shroud", name: "Саван", slot: Slot::Armor, aff: [0, 0, 0, 2], hp: 10, lore: "Тот, кто его носил, ушёл сам.", ..BASE },
     Item { id: "birch_armor", name: "Берестяной доспех", slot: Slot::Armor, aff: [0, 1, 1, 0], hp: 10, speed_pct: 5, lore: "Лёгкий, шуршит при каждом шаге.", ..BASE },
     // --- Обереги --------------------------------------------------------------
     Item { id: "perun_axe_pendant", name: "Перунов топорик", slot: Slot::Amulet, aff: [2, 1, 0, 0], damage_pct: 5, lore: "Бронзовая подвеска-топорик.", ..BASE },
     Item { id: "lunnitsa", name: "Лунница", slot: Slot::Amulet, aff: [0, 1, 0, 1], cdr_pct: 10, lore: "Серебряный полумесяц, тёплый в темноте.", ..BASE },
-    Item { id: "wolf_fang", name: "Волчий клык", slot: Slot::Amulet, aff: [1, 0, 1, 0], damage_pct: 10, lore: "Вожак стаи.", ..BASE },
+    Item { id: "wolf_fang", name: "Волчий клык", slot: Slot::Amulet, aff: [1, 0, 1, 0], damage_pct: 10, atk_speed_pct: 5, lore: "Вожак стаи.", ..BASE },
     Item { id: "teeth_necklace", name: "Ожерелье из зубов", slot: Slot::Amulet, aff: [0, 0, 0, 2], lore: "Чьи — лучше не знать.", ..BASE },
     Item { id: "bird_amulet", name: "Утица-оберег", slot: Slot::Amulet, aff: [0, 2, 1, 0], speed_pct: 5, lore: "Птица, что носит солнце через Навь.", ..BASE },
     // --- Реликвии (дают навык на F) -------------------------------------------

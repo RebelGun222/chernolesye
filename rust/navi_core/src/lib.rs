@@ -14,13 +14,15 @@
 //! - [`skills`]    — навыки и их параметры;
 //! - [`items`]     — предметы и их сродства;
 //! - [`class`]     — сборка класса из надетых предметов;
-//! - [`world`]     — пошаговая симуляция боя внутри этажа.
+//! - [`world`]     — пошаговая симуляция боя внутри этажа;
+//! - [`rig`]       — скелетная анимация персонажей (позы из состояния боя).
 
 pub mod animation;
 pub mod class;
 pub mod floor;
 pub mod items;
 pub mod math;
+pub mod rig;
 pub mod rng;
 pub mod room;
 pub mod room_kit;

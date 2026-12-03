@@ -297,6 +297,10 @@ pub enum PropKind {
     Web,
     /// Короб странствующего коробейника.
     PeddlerPack,
+    /// Тёмная ель.
+    Spruce,
+    /// Мёртвый дуб с голыми сучьями.
+    DeadOak,
 }
 
 /// Где разрешено ставить реквизит.
@@ -356,6 +360,8 @@ pub const fn prop_def(kind: PropKind) -> PropDef {
         Barrels => PropDef { kind, name: "Кадки", placement: Corner, blocks: true, material: Material::BlackOak, color: OAK, light: None, interact: None, decor: false },
         Bench => PropDef { kind, name: "Лавка", placement: AgainstWall, blocks: true, material: Material::BlackOak, color: OAK, light: None, interact: None, decor: false },
         Web => PropDef { kind, name: "Паутина", placement: Corner, blocks: false, material: Material::Bone, color: BIRCH, light: None, interact: None, decor: true },
+        Spruce => PropDef { kind, name: "Тёмная ель", placement: Free, blocks: true, material: Material::BlackOak, color: MOSS, light: None, interact: None, decor: false },
+        DeadOak => PropDef { kind, name: "Мёртвый дуб", placement: Free, blocks: true, material: Material::BlackOak, color: OAK_BLACK, light: None, interact: None, decor: false },
         PeddlerPack => PropDef { kind, name: "Короб коробейника", placement: Center, blocks: true, material: Material::BirchBark, color: BIRCH, light: Some((EMBER_HOT, 3.0)), interact: Some(Interaction::Trade), decor: false },
     }
 }
@@ -379,9 +385,11 @@ const fn r(kind: PropKind, min: u8, max: u8, chance: f32) -> PropRule {
 pub fn prop_rules(kind: RoomKind) -> &'static [PropRule] {
     use PropKind::*;
     match kind {
-        RoomKind::Start => { const R: &[PropRule] = &[r(Idol, 1, 1, 1.0), r(Torch, 2, 3, 1.0), r(Barrels, 0, 1, 0.5), r(Web, 1, 2, 0.6)]; R }
+        RoomKind::Start => { const R: &[PropRule] = &[r(Idol, 1, 1, 1.0), r(Spruce, 1, 3, 0.9), r(Torch, 2, 3, 1.0), r(Barrels, 0, 1, 0.5), r(Web, 1, 2, 0.6)]; R }
         RoomKind::Combat => { const R: &[PropRule] = &[
             r(Brazier, 0, 2, 0.7),
+            r(Spruce, 1, 4, 0.8),
+            r(DeadOak, 0, 2, 0.5),
             r(Stump, 0, 2, 0.5),
             r(RuneStone, 0, 1, 0.3),
             r(Cauldron, 0, 1, 0.15),
@@ -393,6 +401,7 @@ pub fn prop_rules(kind: RoomKind) -> &'static [PropRule] {
         ]; R }
         RoomKind::Elite => { const R: &[PropRule] = &[
             r(Brazier, 2, 2, 1.0),
+            r(DeadOak, 1, 2, 0.8),
             r(SkullPole, 2, 4, 1.0),
             r(RuneStone, 1, 2, 0.7),
             r(Bones, 3, 6, 1.0),
