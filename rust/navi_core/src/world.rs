@@ -10,9 +10,7 @@ use crate::items::{item, roll_item, Affinity, Equipment};
 use crate::math::{wrap_angle, V2};
 use crate::rng::Rng;
 use crate::room::{Room, RoomKind, CENTER};
-use crate::room_kit::{prop_def, Interaction, Tile};
-#[cfg(test)]
-use crate::room_kit::Dir;
+use crate::room_kit::{prop_def, Dir, Interaction, Tile};
 use crate::skills::{extra_buff, skill, BuffKind, Element, SkillId, SkillShape};
 use crate::style::{palette, Rgb};
 use crate::DT;
@@ -1318,5 +1316,86 @@ mod dash_tests {
         };
         let (fa, fb) = (frames(&mut a), frames(&mut b));
         assert!(fb * 10 < fa * 6, "скорость атаки не работает: {fa} vs {fb}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Демо-режим: простой бот для скриншотов и проверки в CI
+// ---------------------------------------------------------------------------
+
+impl GameState {
+    /// Перейти в первую комнату заданного типа (для отладки и демо).
+    pub fn debug_enter(&mut self, kind: RoomKind) {
+        if let Some(i) = self.floor.index_of(kind) {
+            let spot = {
+                self.room = i;
+                self.free_spot_near((CENTER.0 - 5, CENTER.1 + 2))
+            };
+            self.enter_room(i, spot);
+        }
+    }
+
+    /// Надеть набор вещей (для демо-сборок).
+    pub fn debug_equip(&mut self, ids: &[&str]) {
+        for id in ids {
+            if let Some(it) = item(id) {
+                self.player.equipment.equip(it);
+            }
+        }
+        self.recompute_build();
+        self.player.hp = self.player.build.max_hp;
+    }
+
+    /// Ввод бота: идёт к ближайшему врагу, бьёт комбо, делает рывки и кастует.
+    pub fn bot_input(&self) -> Input {
+        let p = self.player.pos;
+        let t = self.tick;
+        let target = self.enemies.iter().min_by(|a, b| a.pos.dist(p).partial_cmp(&b.pos.dist(p)).unwrap_or(std::cmp::Ordering::Equal));
+        match target {
+            Some(e) => {
+                let d = e.pos.dist(p);
+                let reach = self.player.build.weapon.combo()[0].reach;
+                let ranged = matches!(self.player.build.weapon, WeaponKind::Bow | WeaponKind::Staff);
+                let want = if ranged { 4.0 } else { reach * 0.8 };
+                let dir = (e.pos - p).norm();
+                let move_dir = if d > want { dir } else if d < want * 0.5 { dir * -1.0 } else { V2::new(-dir.y, dir.x) * 0.4 };
+                Input {
+                    move_dir,
+                    aim: e.pos,
+                    attack: d < want + 1.0 && t % 10 == 0,
+                    dash: t % 150 == 75 && d > 3.0,
+                    skill: [t % 240 == 120, t % 300 == 200, t % 360 == 300],
+                    interact: false,
+                }
+            }
+            None => {
+                // бродим к ближайшей открытой двери
+                let room = self.current_room();
+                let door = Dir::ALL.into_iter().find(|&d| room.has_door(d)).map(Room::door_pos);
+                let goal = door.map_or(p, |(x, y)| V2::new(x as f32 + 0.5, y as f32 + 0.5));
+                Input { move_dir: goal - p, aim: goal, interact: t % 30 == 0, ..Default::default() }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod bot_tests {
+    use super::*;
+
+    #[test]
+    fn bot_clears_a_combat_room() {
+        let mut gs = GameState::new(8);
+        gs.debug_equip(&["bearded_axe", "druzhina_mail"]);
+        gs.debug_enter(RoomKind::Combat);
+        assert!(!gs.enemies.is_empty());
+        for _ in 0..60 * 60 {
+            let inp = gs.bot_input();
+            gs.step(&inp);
+            if gs.enemies.is_empty() || gs.outcome.is_some() {
+                break;
+            }
+        }
+        assert!(gs.enemies.is_empty() || gs.outcome.is_some(), "бот завис: осталось {}", gs.enemies.len());
     }
 }

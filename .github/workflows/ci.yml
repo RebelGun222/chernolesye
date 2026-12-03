@@ -28,6 +28,52 @@ jobs:
         working-directory: rust
         run: cargo build -p navi_gd
 
+  screenshots:
+    name: Скриншоты (бот играет)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Сборка .so
+        run: ./scripts/build_dev.sh --release
+      - name: Godot + программный рендер
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils > /dev/null
+          v="$GODOT_VERSION"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/$v-stable/Godot_v$v-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip -d godot_bin
+          echo "GODOT=$(ls $PWD/godot_bin/Godot_v*linux.x86_64)" >> "$GITHUB_ENV"
+      - name: Импорт
+        run: $GODOT --headless --path godot --import 2>&1 | tail -5
+      - name: Съёмка
+        run: |
+          mkdir -p frames shots
+          shoot() {
+            name=$1; shift
+            xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path godot \
+              --rendering-method gl_compatibility --rendering-driver opengl3 \
+              --resolution 1280x720 --write-movie frames/$name.png --fixed-fps 30 --quit-after 150 \
+              -- --demo "$@" 2>&1 | grep -E "ERROR|WARN|panic" | head -20 || true
+            for f in 20 60 100 140; do
+              src=$(printf "frames/%s%08d.png" "$name" "$f")
+              [ -f "$src" ] && cp "$src" "shots/${name}_$f.png"
+            done
+          }
+          shoot combat --room=combat --build=bogatyr --seed=7
+          shoot boss --room=boss --build=volkhv --seed=7
+          shoot elite --room=elite --build=mixed --seed=11
+          shoot treasure --room=treasure --build=tinker --seed=3
+          ls -la shots
+          test "$(ls shots | wc -l)" -gt 4
+      - uses: actions/upload-artifact@v5
+        with:
+          name: screenshots
+          path: shots/
+
   windows:
     name: Сборка Windows (.exe)
     runs-on: windows-latest

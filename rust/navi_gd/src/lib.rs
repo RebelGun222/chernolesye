@@ -17,11 +17,12 @@ mod world_view;
 
 use std::rc::Rc;
 
-use godot::classes::{INode2D, Input, Node2D, ThemeDb, Time};
+use godot::classes::{INode2D, Input, Node2D, Os, ThemeDb, Time};
 use godot::global::{Key, MouseButton};
 use godot::prelude::*;
 
 use navi_core::math::V2;
+use navi_core::room::RoomKind;
 use navi_core::world::{GameState, Input as SimInput};
 use navi_core::DT;
 
@@ -56,6 +57,10 @@ pub struct ChernolesyeGame {
     held: Edges,
     pending: Edges,
     time: f32,
+    /// Демо-режим (`-- --demo`): играет бот. Для скриншотов в CI.
+    demo: bool,
+    demo_room: Option<RoomKind>,
+    demo_build: Vec<&'static str>,
 }
 
 #[godot_api]
@@ -71,12 +76,46 @@ impl INode2D for ChernolesyeGame {
             held: Edges::default(),
             pending: Edges::default(),
             time: 0.0,
+            demo: false,
+            demo_room: None,
+            demo_build: Vec::new(),
         }
     }
 
     fn ready(&mut self) {
         self.assets = Some(Rc::new(Assets::load()));
-        let seed = if self.seed != 0 { self.seed as u64 } else { Time::singleton().get_ticks_usec() ^ 0x5EED };
+        let mut seed = if self.seed != 0 { self.seed as u64 } else { Time::singleton().get_ticks_usec() ^ 0x5EED };
+        // Аргументы после `--`: --demo, --room=combat|elite|boss|treasure|shrine|merchant,
+        // --build=bogatyr|volkhv|tinker|mixed, --seed=N
+        let args = Os::singleton().get_cmdline_user_args();
+        for a in args.as_slice() {
+            let a = a.to_string();
+            if a == "--demo" {
+                self.demo = true;
+            } else if let Some(r) = a.strip_prefix("--room=") {
+                self.demo_room = match r {
+                    "combat" => Some(RoomKind::Combat),
+                    "elite" => Some(RoomKind::Elite),
+                    "boss" => Some(RoomKind::Boss),
+                    "treasure" => Some(RoomKind::Treasure),
+                    "shrine" => Some(RoomKind::Shrine),
+                    "merchant" => Some(RoomKind::Merchant),
+                    _ => None,
+                };
+            } else if let Some(b) = a.strip_prefix("--build=") {
+                self.demo_build = match b {
+                    "bogatyr" => vec!["bearded_axe", "druzhina_mail", "perun_axe_pendant", "alatyr_shard"],
+                    "volkhv" => vec!["ash_staff", "embroidered_shirt", "bird_amulet", "firebird_feather"],
+                    "tinker" => vec!["yew_bow", "wolf_pelt", "wolf_fang", "invisibility_cap"],
+                    "mixed" => vec!["mara_sickle", "wolf_pelt", "lunnitsa", "dead_water"],
+                    _ => vec![],
+                };
+            } else if let Some(n) = a.strip_prefix("--seed=") {
+                if let Ok(n) = n.parse() {
+                    seed = n;
+                }
+            }
+        }
         self.start_run(seed);
     }
 
@@ -90,7 +129,10 @@ impl INode2D for ChernolesyeGame {
             self.pending = Edges::default();
         }
 
-        let input = self.sim_input();
+        let input = match (self.demo, self.state.as_ref()) {
+            (true, Some(st)) => st.bot_input(),
+            _ => self.sim_input(),
+        };
         self.accum += delta.min(0.1);
         let mut consumed = false;
         if let Some(state) = self.state.as_mut() {
@@ -131,7 +173,14 @@ impl INode2D for ChernolesyeGame {
 impl ChernolesyeGame {
     fn start_run(&mut self, seed: u64) {
         self.current_seed = seed;
-        self.state = Some(GameState::new(seed));
+        let mut gs = GameState::new(seed);
+        if !self.demo_build.is_empty() {
+            gs.debug_equip(&self.demo_build);
+        }
+        if let Some(k) = self.demo_room {
+            gs.debug_enter(k);
+        }
+        self.state = Some(gs);
         self.accum = 0.0;
     }
 
