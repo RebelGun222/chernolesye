@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["navi_core", "navi_gd"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+lto = "thin"

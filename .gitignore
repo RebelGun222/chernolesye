@@ -1,0 +1,4 @@
+rust/target/
+build/
+*.swp
+.DS_Store

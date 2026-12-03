@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  test:
+    name: Тесты ядра (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: cargo test navi_core
+        working-directory: rust
+        run: cargo test -p navi_core
+      - name: Сборка GDExtension (Linux)
+        working-directory: rust
+        run: cargo build -p navi_gd
+
+  windows-exe:
+    name: Сборка Chernolesye.exe
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Сборка Rust DLL
+        shell: pwsh
+        run: ./scripts/build_dev.ps1
+
+      - name: Скачать Godot и шаблоны экспорта
+        shell: pwsh
+        run: |
+          $v = "$env:GODOT_VERSION"
+          $base = "https://github.com/godotengine/godot/releases/download/$v-stable"
+          Invoke-WebRequest "$base/Godot_v$v-stable_win64.exe.zip" -OutFile godot.zip
+          Invoke-WebRequest "$base/Godot_v$v-stable_export_templates.tpz" -OutFile templates.zip
+          Expand-Archive godot.zip -DestinationPath godot_bin
+          Expand-Archive templates.zip -DestinationPath tpl
+          $dest = "$env:APPDATA\Godot\export_templates\$v.stable"
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item tpl\templates\* $dest -Recurse -Force
+          $exe = Get-ChildItem godot_bin -Filter "*console.exe" | Select-Object -First 1
+          "GODOT=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Импорт и экспорт
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          & $env:GODOT --headless --path godot --import
+          & $env:GODOT --headless --path godot --export-release "Windows Desktop" ../build/Chernolesye.exe
+          Copy-Item godot\bin\navi_gd.dll build\ -Force
+          Get-ChildItem build
+          if (!(Test-Path build\Chernolesye.exe)) { throw "exe не собран" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chernolesye-windows
+          path: build/
+
+      - name: Релиз (по тегу v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/*

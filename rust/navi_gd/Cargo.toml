@@ -1,0 +1,15 @@
+[package]
+name = "navi_gd"
+description = "GDExtension-слой «Чернолесья»: связывает navi_core с Godot 4."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+navi_core = { path = "../navi_core" }
+# godot-rust (gdext). Без фичи api-* собирается под последний стабильный API,
+# который поддерживает крейт, и работает на более новых Godot 4.x (в т.ч. 4.7).
+godot = "0.5"

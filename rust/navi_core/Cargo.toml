@@ -1,0 +1,8 @@
+[package]
+name = "navi_core"
+description = "Чистая игровая логика «Чернолесья»: генерация, бой, предметы, классы. Без зависимостей от Godot."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
