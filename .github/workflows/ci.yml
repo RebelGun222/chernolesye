@@ -21,6 +21,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+      - name: Проверка каталога контента
+        run: |
+          python3 tools/content_catalog.py
+          python3 -m unittest discover -s tools -p test_content_catalog.py
       - name: cargo test navi_core
         working-directory: rust
         run: cargo test -p navi_core
