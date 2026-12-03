@@ -25,6 +25,11 @@ jobs:
         run: |
           python3 tools/content_catalog.py
           python3 -m unittest discover -s tools -p test_content_catalog.py
+      - name: Контракт художественных ресурсов
+        run: |
+          python3 -m unittest discover -s tools -p test_asset_contract.py
+          python3 -m unittest discover -s tools -p test_stage_art.py
+          python3 tools/asset_contract.py
       - name: cargo test navi_core
         working-directory: rust
         run: cargo test -p navi_core
