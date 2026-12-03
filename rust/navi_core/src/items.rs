@@ -93,6 +93,7 @@ const fn weapon(id: &'static str, name: &'static str, kind: WeaponKind, aff: [u8
 pub static ITEMS: &[Item] = &[
     // --- Оружие ---------------------------------------------------------------
     weapon("rusty_sword", "Ржавый харалужный меч", WeaponKind::Sword, [2, 0, 1, 0], "Клинок дружинника, что не вернулся из Чернолесья."),
+    weapon("rune_axe", "Рунный топор", WeaponKind::Axe, [4, 4, 0, 0], "На тёмной стали горят резы Перуна."),
     weapon("bearded_axe", "Бородовидная секира", WeaponKind::Axe, [3, 0, 0, 0], "Ею рубили частокол — и тех, кто за ним."),
     weapon("shestoper", "Шестопёр", WeaponKind::Mace, [4, 0, 0, 0], "Шесть перьев железа — шесть сломанных щитов."),
     weapon("kisten", "Кистень", WeaponKind::Mace, [2, 0, 1, 0], "Оружие лихих людей с большой дороги."),
@@ -102,6 +103,7 @@ pub static ITEMS: &[Item] = &[
     weapon("ash_staff", "Ясеневый посох", WeaponKind::Staff, [0, 3, 0, 0], "Срезан в купальскую ночь."),
     weapon("mara_sickle", "Серп Мары", WeaponKind::Sword, [0, 0, 1, 3], "Холодный, как зимняя полночь."),
     // --- Доспехи --------------------------------------------------------------
+    Item { id: "brass_harness", name: "Латунная сбруя", slot: Slot::Armor, aff: [0, 0, 4, 0], hp: 10, cdr_pct: 10, lore: "Рунный механизм подаёт силу по медным трубкам.", ..BASE },
     Item { id: "druzhina_mail", name: "Кольчуга дружинника", slot: Slot::Armor, aff: [2, 0, 0, 0], hp: 20, lore: "Кольца кое-где порваны когтями.", ..BASE },
     Item { id: "wolf_pelt", name: "Волчья шкура", slot: Slot::Armor, aff: [1, 0, 2, 0], speed_pct: 10, atk_speed_pct: 10, lore: "Пахнет лесом и кровью.", ..BASE },
     Item { id: "embroidered_shirt", name: "Обережная рубаха", slot: Slot::Armor, aff: [0, 2, 0, 0], hp: 5, cdr_pct: 10, lore: "Вышивка по вороту не пускает нечисть.", ..BASE },
