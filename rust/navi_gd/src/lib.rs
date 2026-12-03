@@ -57,6 +57,7 @@ pub struct ChernolesyeGame {
     held: Edges,
     pending: Edges,
     time: f32,
+    first_draw: bool,
     /// Демо-режим (`-- --demo`): играет бот. Для скриншотов в CI.
     demo: bool,
     demo_room: Option<RoomKind>,
@@ -76,6 +77,7 @@ impl INode2D for ChernolesyeGame {
             held: Edges::default(),
             pending: Edges::default(),
             time: 0.0,
+            first_draw: true,
             demo: false,
             demo_room: None,
             demo_build: Vec::new(),
@@ -104,7 +106,7 @@ impl INode2D for ChernolesyeGame {
                 };
             } else if let Some(b) = a.strip_prefix("--build=") {
                 self.demo_build = match b {
-                    "bogatyr" => vec!["bearded_axe", "druzhina_mail", "perun_axe_pendant", "alatyr_shard"],
+                    "bogatyr" => vec!["rune_axe", "druzhina_mail", "perun_axe_pendant", "alatyr_shard"],
                     "volkhv" => vec!["ash_staff", "embroidered_shirt", "bird_amulet", "firebird_feather"],
                     "tinker" => vec!["yew_bow", "wolf_pelt", "wolf_fang", "invisibility_cap"],
                     "mixed" => vec!["mara_sickle", "wolf_pelt", "lunnitsa", "dead_water"],
@@ -117,6 +119,8 @@ impl INode2D for ChernolesyeGame {
             }
         }
         self.start_run(seed);
+        godot_print!("Chernolesye: ready, seed={}", seed);
+        self.base_mut().queue_redraw();
     }
 
     fn process(&mut self, delta: f64) {
@@ -167,6 +171,10 @@ impl INode2D for ChernolesyeGame {
         world_view::draw_world(&mut painter, &assets, state, self.time);
         painter.offset = Vector2::ZERO;
         hud::draw_hud(&mut painter, &assets, state, self.current_seed, self.time);
+        if self.first_draw {
+            self.first_draw = false;
+            godot_print!("Chernolesye: first frame drawn");
+        }
     }
 }
 

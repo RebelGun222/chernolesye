@@ -430,7 +430,8 @@ pub fn hero_parts(gs: &GameState, persp: f32, view_scale: f32, time: f32) -> Vec
     let flash = p.hurt_timer < 0.08;
     let alpha = if p.iframes > 0 && p.dash.is_none() && (gs.tick / 4) % 2 == 0 { 0.55 } else { 1.0 };
     let gear = hero_gear(p.build.aff);
-    let wk = if weapon == WeaponKind::Fists { None } else { Some(weapon_key(weapon)) };
+    let rune_axe = p.equipment.get(crate::items::Slot::Weapon).is_some_and(|i| i.id == "rune_axe");
+    let wk = if rune_axe { Some("weapon/rune_axe") } else if weapon == WeaponKind::Fists { None } else { Some(weapon_key(weapon)) };
     assemble(&HERO, &pose, flip, view_scale, wk, &gear, flash, alpha)
 }
 
@@ -548,6 +549,17 @@ mod tests {
         let swinging = hero_parts(&gs, 0.8, 0.5, 0.0);
         let w1 = swinging.iter().find(|p| p.key == "weapon/sword").unwrap().xf;
         assert!((w0.a.x - w1.a.x).abs() + (w0.a.y - w1.a.y).abs() > 0.1, "оружие не повернулось");
+    }
+
+    #[test]
+    fn rune_axe_has_independent_sprite() {
+        let mut gs = GameState::new(4);
+        gs.debug_equip(&["rune_axe"]);
+        let parts = hero_parts(&gs, 0.8, 0.5, 0.0);
+        assert!(parts.iter().any(|p| p.key == "hero/arm_lo"));
+        assert!(parts.iter().any(|p| p.key == "weapon/rune_axe"));
+        gs.debug_equip(&["bearded_axe"]);
+        assert!(hero_parts(&gs, 0.8, 0.5, 0.0).iter().any(|p| p.key == "weapon/axe"));
     }
 
     #[test]
