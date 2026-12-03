@@ -56,10 +56,10 @@ jobs:
             name=$1; shift
             xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path godot \
               --rendering-method gl_compatibility --rendering-driver opengl3 \
-              --resolution 1280x720 --write-movie frames/$name.png --fixed-fps 30 --quit-after 150 \
-              -- --demo "$@" 2>&1 | grep -E "ERROR|WARN|panic" | head -20 || true
+              --resolution 1280x720 --write-movie "$PWD/frames/$name.png" --fixed-fps 30 --quit-after 150 \
+              -- --demo "$@" > "frames/$name.log" 2>&1 || true; grep -E "ERROR|panic" "frames/$name.log" | grep -v f_wav | head -10 || true
             for f in 20 60 100 140; do
-              src=$(printf "frames/%s%08d.png" "$name" "$f")
+              src=$(printf "%s/frames/%s%08d.png" "$PWD" "$name" "$f")
               [ -f "$src" ] && cp "$src" "shots/${name}_$f.png"
             done
           }
