@@ -66,8 +66,10 @@ impl Assets {
                 env.insert(name, t);
             }
         }
-        if let Some(t) = tex("res://art/env/shadow.png") {
-            env.insert("shadow".into(), t);
+        for name in ["shadow", "light_soft"] {
+            if let Some(t) = tex(&format!("res://art/env/{name}.png")) {
+                env.insert(name.into(), t);
+            }
         }
 
         let mut parts = HashMap::new();

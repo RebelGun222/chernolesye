@@ -74,6 +74,39 @@ pub fn enemy_def(k: EnemyKind) -> EnemyDef {
     }
 }
 
+/// Общий контракт удара для симуляции и предупреждения на земле.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StrikeArea {
+    pub center: V2,
+    pub radius: f32,
+}
+
+impl StrikeArea {
+    /// Радиус предупреждения включает радиус игрока: вход центра в область опасен.
+    pub fn danger_radius(self) -> f32 { self.radius + PLAYER_RADIUS }
+    pub fn hits(self, player: V2) -> bool { player.dist(self.center) <= self.danger_radius() }
+}
+
+pub fn enemy_strike_area(kind: EnemyKind, pos: V2, dir: V2) -> Option<StrikeArea> {
+    let def = enemy_def(kind);
+    match kind {
+        EnemyKind::Navka => None,
+        EnemyKind::Bolotnik | EnemyKind::Likho => Some(StrikeArea {
+            center: pos + dir * (def.radius + 0.4),
+            radius: if kind == EnemyKind::Likho { 2.6 } else { 1.3 },
+        }),
+        _ => Some(StrikeArea { center: pos + dir * def.radius, radius: def.range }),
+    }
+}
+
+fn charge_frames(kind: EnemyKind) -> u16 {
+    if kind == EnemyKind::Likho { 40 } else { 22 }
+}
+
+fn charge_step(kind: EnemyKind, dir: V2) -> V2 {
+    dir * (enemy_def(kind).speed * 3.2 * DT)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EnemyState {
     Chase,
@@ -436,6 +469,29 @@ impl GameState {
         }
         p
     }
+
+    /// Текущий прогноз траектории тарана до препятствия, без изменения мира.
+    /// На замахе враг может поворачиваться, поэтому это прогноз текущего направления.
+    pub fn enemy_charge_preview(&self, enemy: &Enemy) -> Vec<V2> {
+        let (frames, dir) = match enemy.state {
+            EnemyState::Windup { dir, charge: true, .. } => (charge_frames(enemy.kind), dir),
+            EnemyState::Charging { frames, dir } => (frames, dir),
+            _ => return Vec::new(),
+        };
+        let mut path = vec![enemy.pos];
+        let mut pos = enemy.pos;
+        let delta = charge_step(enemy.kind, dir);
+        for _ in 0..=frames {
+            let next = self.slide(pos, delta, enemy_def(enemy.kind).radius, false);
+            if next.dist(pos) < 0.01 { break; }
+            path.push(next);
+            pos = next;
+        }
+        path
+    }
+
+    /// Ввод не потребляется во время hitstop или после завершения забега.
+    pub fn accepts_input(&self) -> bool { self.outcome.is_none() && self.hitstop == 0 }
 
     fn tile_at(&self, p: V2) -> Tile {
         self.current_room().tile(p.x.floor() as i32, p.y.floor() as i32)
@@ -897,23 +953,22 @@ impl GameState {
                         let d = if charge { dir } else { wdir };
                         EnemyState::Windup { frames: frames - 1, dir: d, charge }
                     } else if charge {
-                        EnemyState::Charging { frames: if e.kind == EnemyKind::Likho { 40 } else { 22 }, dir: wdir }
+                        EnemyState::Charging { frames: charge_frames(e.kind), dir: wdir }
                     } else {
                         match e.kind {
                             EnemyKind::Navka => {
                                 new_projectiles.push(Projectile { pos: e.pos + wdir * 0.4, vel: wdir * 6.0, radius: 0.25, damage: def.damage, pierce: 0, from_player: false, element: Element::Nav, life: 2.5, hit: Vec::new() });
                             }
                             EnemyKind::Bolotnik | EnemyKind::Likho => {
-                                let c = e.pos + wdir * (def.radius + 0.4);
-                                let r = if e.kind == EnemyKind::Likho { 2.6 } else { 1.3 };
-                                new_effects.push(Effect { kind: EffectKind::Ring { radius: r }, pos: c, color: palette::BOG.scale(2.5), age: 0.0, duration: 0.4 });
-                                if ppos.dist(c) <= r + PLAYER_RADIUS {
-                                    player_hits.push((def.damage, c));
+                                if let Some(area) = enemy_strike_area(e.kind, e.pos, wdir) {
+                                    new_effects.push(Effect { kind: EffectKind::Ring { radius: area.radius }, pos: area.center, color: palette::BOG.scale(2.5), age: 0.0, duration: 0.4 });
+                                    if area.hits(ppos) {
+                                        player_hits.push((def.damage, area.center));
+                                    }
                                 }
                             }
                             _ => {
-                                let c = e.pos + wdir * def.radius;
-                                if ppos.dist(c) <= def.range + PLAYER_RADIUS {
+                                if enemy_strike_area(e.kind, e.pos, wdir).is_some_and(|area| area.hits(ppos)) {
                                     player_hits.push((def.damage, e.pos));
                                 }
                             }
@@ -924,7 +979,7 @@ impl GameState {
                 }
                 EnemyState::Charging { frames, dir: cdir } => {
                     let before = e.pos;
-                    e.pos = self.slide(e.pos, cdir * (def.speed * 3.2 * DT), def.radius, false);
+                    e.pos = self.slide(e.pos, charge_step(e.kind, cdir), def.radius, false);
                     if e.pos.dist(ppos) <= def.radius + PLAYER_RADIUS + 0.1 {
                         player_hits.push((def.damage, before));
                     }
@@ -1397,5 +1452,55 @@ mod bot_tests {
             }
         }
         assert!(gs.enemies.is_empty() || gs.outcome.is_some(), "бот завис: осталось {}", gs.enemies.len());
+    }
+}
+
+#[cfg(test)]
+mod readability_tests {
+    use super::*;
+
+    #[test]
+    fn melee_warning_matches_damage_boundary() {
+        let pos = V2::new(4.0, 5.0);
+        let dir = V2::new(1.0, 0.0);
+        for kind in [EnemyKind::Upyr, EnemyKind::Bolotnik, EnemyKind::Likho] {
+            let def = enemy_def(kind);
+            let area = enemy_strike_area(kind, pos, dir).unwrap();
+            let offset = def.radius + if kind == EnemyKind::Upyr { 0.0 } else { 0.4 };
+            assert_eq!(area.center, pos + dir * offset);
+            assert!(area.hits(area.center + dir * (area.danger_radius() - 0.01)));
+            assert!(!area.hits(area.center + dir * (area.danger_radius() + 0.01)));
+        }
+        assert!(enemy_strike_area(EnemyKind::Navka, pos, dir).is_none());
+    }
+
+    #[test]
+    fn input_is_not_consumed_during_hitstop() {
+        let mut gs = GameState::new(7);
+        gs.hitstop = 2;
+        assert!(!gs.accepts_input());
+        gs.step(&Input::default());
+        assert!(!gs.accepts_input());
+        gs.step(&Input::default());
+        assert!(gs.accepts_input());
+        gs.outcome = Some(Outcome::Death);
+        assert!(!gs.accepts_input());
+    }
+
+    #[test]
+    fn charge_preview_is_read_only_and_respects_walls() {
+        let mut gs = GameState::new(7);
+        gs.debug_enter(RoomKind::Boss);
+        let mut e = gs.enemies.iter().find(|e| e.kind == EnemyKind::Likho).unwrap().clone();
+        e.state = EnemyState::Windup { frames: 10, dir: V2::new(1.0, 0.0), charge: true };
+        let before = gs.player.pos;
+        let path = gs.enemy_charge_preview(&e);
+        assert_eq!(path.first(), Some(&e.pos));
+        assert!(path.len() <= charge_frames(e.kind) as usize + 2);
+        for pair in path.windows(2) {
+            assert_eq!(gs.slide(pair[0], charge_step(e.kind, V2::new(1.0, 0.0)), enemy_def(e.kind).radius, false), pair[1]);
+            assert!(gs.circle_free(pair[1], enemy_def(e.kind).radius, false));
+        }
+        assert_eq!(gs.player.pos, before);
     }
 }

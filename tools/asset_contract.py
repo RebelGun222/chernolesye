@@ -81,12 +81,21 @@ def validate(root):
     return len(parts)
 
 
+def validate_environment(root):
+    base = root / "godot/art/env"
+    names = [f"tree_spruce_{i}" for i in range(4)] + [f"tree_oak_{i}" for i in range(3)] + ["prop_stump", "light_soft"]
+    for name in names:
+        w, h, alpha = png_info((base / (name + ".png")).read_bytes())
+        require(alpha and w > 8 and h > 8, f"{name}: invalid environment sprite")
+    return len(names)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
     try:
-        print(f"Asset contract OK: {validate(args.root)} rig parts")
+        print(f"Asset contract OK: {validate(args.root)} rig parts; {validate_environment(args.root)} forest/light sprites")
     except (ValueError, OSError) as exc:
         parser.exit(1, f"Asset contract error: {exc}\n")
 

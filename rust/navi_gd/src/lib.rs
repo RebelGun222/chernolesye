@@ -141,15 +141,17 @@ impl INode2D for ChernolesyeGame {
         let mut consumed = false;
         if let Some(state) = self.state.as_mut() {
             while self.accum >= DT as f64 {
+                let accepts = state.accepts_input();
                 let mut inp = input;
-                if consumed {
+                if consumed || !accepts {
                     inp.attack = false;
                     inp.dash = false;
                     inp.skill = [false; 3];
                     inp.interact = false;
                 }
                 state.step(&inp);
-                consumed = true;
+                // Не теряем нажатие, пришедшее во время заморозки удара.
+                consumed |= accepts;
                 self.accum -= DT as f64;
             }
         }

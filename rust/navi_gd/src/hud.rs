@@ -71,7 +71,9 @@ fn draw_room_title(p: &mut Painter, s: &GameState) {
     let title = format!("{} · {}", s.floor.theme.name, kind.name_ru());
     p.text(Vector2::new(44.0, 28.0), &title, 18, col(palette::BONE));
     if s.current_room().kind.has_enemies() && !s.cleared[s.room] {
-        p.text(Vector2::new(44.0, 50.0), &format!("Врагов: {}", s.enemies.len()), 14, col(palette::BLOOD.scale(1.6)));
+        p.text(Vector2::new(44.0, 50.0), &format!("Врагов: {} · выходы закрыты", s.enemies.len()), 14, col(Rgb(1.0, 0.47, 0.34)));
+    } else if s.outcome.is_none() {
+        p.text(Vector2::new(44.0, 50.0), "Проходы открыты · следуй к стрелке", 14, col(palette::GOLD));
     }
 }
 

@@ -8,10 +8,10 @@ use navi_core::math::V2;
 use navi_core::rig::{corpse_parts, enemy_parts, species, Placed, Tint};
 use navi_core::hero_frames::HeroVisual;
 use navi_core::rng::Rng;
-use navi_core::room::{ROOM_H, ROOM_W};
-use navi_core::room_kit::{prop_def, FloorKind, HazardKind, PropKind, Tile, WallKind};
+use navi_core::room::{Room, ROOM_H, ROOM_W};
+use navi_core::room_kit::{prop_def, Dir, FloorKind, HazardKind, PropKind, Tile, WallKind};
 use navi_core::style::{palette, Rgb};
-use navi_core::world::{enemy_def, EffectKind, EnemyState, GameState};
+use navi_core::world::{enemy_def, enemy_strike_area, EffectKind, EnemyKind, EnemyState, GameState, PLAYER_RADIUS};
 
 use crate::assets::Assets;
 use crate::paint::*;
@@ -19,7 +19,7 @@ use crate::paint::*;
 /// Освещение точки мира: (яркость, тёплая добавка).
 pub fn light_at(s: &GameState, x: f32, y: f32, time: f32) -> (f32, Rgb) {
     let room = s.current_room();
-    let mut bright = s.floor.theme.light.ambient_strength * 1.25;
+    let mut bright = (s.floor.theme.light.ambient_strength * 1.5).max(0.52);
     let mut tint = Rgb(0.0, 0.0, 0.0);
     let flicker = 1.0 + 0.07 * (time * 9.0 + x * 1.7 + y * 0.9).sin();
     for p in &room.props {
@@ -130,7 +130,7 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
             let name = floor_name(t);
             let Some(tex) = a.env_variant(name, x, y, room_salt, 3) else { continue };
             let l = light_at(s, x as f32 + 0.5, y as f32 + 0.5, time);
-            let c = if inside { lit(l) } else { lit_a((l.0 * 0.45, l.1), 1.0) };
+            let c = if inside { lit((l.0.max(0.60), l.1)) } else { lit_a((l.0 * 0.56, l.1), 1.0) };
             p.sprite_rect(tex, ws(x as f32, y as f32), Vector2::new(TW + 0.5, TH + 0.5), c);
         }
     }
@@ -155,6 +155,8 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
             }
         }
     }
+    // Мягкий свет на земле до акторов, без концентрических кругов поверх героев.
+    draw_light_glows(p, a, s, time);
     // зоны навыков и телеграфы врагов — на земле
     for z in &s.zones {
         let c = ws(z.pos.x, z.pos.y);
@@ -162,14 +164,8 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
         p.ground_circle(c, z.radius * TW, cola(z.element.color(), a_));
         p.ground_arc(c, z.radius * TW, 0.0, std::f32::consts::TAU, cola(z.element.color(), 0.7), 2.0);
     }
-    for e in &s.enemies {
-        if let EnemyState::Windup { frames, .. } = e.state {
-            let def = enemy_def(e.kind);
-            let k = 1.0 - frames as f32 / def.windup.max(1) as f32;
-            let r = (def.radius + 0.4) * TW * (0.6 + 0.6 * k);
-            p.ground_circle(ws(e.pos.x, e.pos.y), r, cola(palette::BLOOD, 0.15 + 0.35 * k));
-        }
-    }
+    draw_enemy_warnings(p, s);
+    draw_exit_markers(p, s, time);
 
     // --- всё, что стоит: сортировка по глубине
     let mut items: Vec<(f32, Item)> = Vec::new();
@@ -235,6 +231,9 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
                 } else {
                     ws(x as f32, y as f32 + 1.0) - Vector2::new(0.0, size.y)
                 };
+                if !closed_door && !low {
+                    c.a *= foreground_alpha(s, pos + Vector2::new(size.x * 0.5, size.y), size);
+                }
                 p.sprite_rect(tex, pos, size, c);
             }
             Item::Tree { pos, oak, v } => {
@@ -246,8 +245,11 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
                         p.sprite_feet(sh, feet + Vector2::new(0.0, 8.0), 0.9, Color::from_rgba(1.0, 1.0, 1.0, 0.8));
                     }
                     // лёгкое покачивание через сдвиг ствола не делаем — только разная высота
-                    let scale = SPRITE_SCALE * (0.85 + (v % 7) as f32 * 0.05);
-                    p.sprite_feet(tex, feet, scale, lit_a((l.0 * 0.9, l.1), 1.0));
+                    let outside = pos.x < 0.0 || pos.x > ROOM_W as f32 || pos.y < 0.0;
+                    let scale = SPRITE_SCALE * (if outside { 0.84 } else { 0.76 } + (v % 7) as f32 * 0.04);
+                    let alpha = foreground_alpha(s, feet, tex.get_size() * scale);
+                    let brightness = if outside { (l.0 * 0.70).max(0.44) } else { (l.0 * 0.92).max(0.61) };
+                    p.sprite_feet(tex, feet, scale, lit_a((brightness, l.1), alpha));
                 }
             }
             Item::Prop(i) => draw_prop(p, a, s, i, time),
@@ -258,7 +260,7 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
                 shadow(p, a, feet, sp.scale);
                 let parts = enemy_parts(e, s.player.pos, PERSP, CHAR_SCALE, time);
                 let l = light_at(s, e.pos.x, e.pos.y, time);
-                draw_parts(p, a, &parts, feet, l);
+                draw_parts(p, a, &parts, feet, (l.0.max(0.86), l.1));
                 // полоска здоровья
                 if e.hp < e.max_hp && e.kind != navi_core::world::EnemyKind::Likho {
                     let w = 36.0 * sp.scale.max(1.0);
@@ -287,8 +289,7 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
 
     draw_projectiles(p, s);
     draw_effects(p, s);
-    draw_light_glows(p, s, time);
-    draw_fog(p, s, time);
+    draw_fog(p, a, s, time);
 }
 
 fn in_room(x: i32, y: i32) -> bool {
@@ -327,6 +328,7 @@ fn draw_prop(p: &mut Painter, a: &Assets, s: &GameState, i: usize, time: f32) {
     if pr.used {
         c = Color::from_rgba(c.r * 0.5, c.g * 0.5, c.b * 0.5, 1.0);
     }
+    c.a *= foreground_alpha(s, feet, tex.get_size() * SPRITE_SCALE);
     p.sprite_feet(tex, feet, SPRITE_SCALE, c);
     // подсветка интерактивного предмета, к которому можно подойти
     if def.interact.is_some() && !pr.used {
@@ -400,34 +402,108 @@ fn draw_effects(p: &mut Painter, s: &GameState) {
     }
 }
 
-fn draw_light_glows(p: &mut Painter, s: &GameState, time: f32) {
-    for pr in &s.current_room().props {
-        if let Some((c, r)) = prop_def(pr.kind).light {
-            let pulse = 0.85 + 0.15 * (time * 7.0 + pr.x as f32).sin();
-            let center = ws(pr.x as f32 + 0.5, pr.y as f32 + 0.3);
-            for k in 1..=3 {
-                p.ground_circle(center, TW * r * 0.22 * k as f32 * pulse, cola(c, 0.05));
+/// Если высокий объект перед актором, делаем его полупрозрачным, не меняя коллизий.
+fn foreground_alpha(s: &GameState, feet: Vector2, size: Vector2) -> f32 {
+    let mut alpha: f32 = 1.0;
+    for pos in std::iter::once(s.player.pos).chain(s.enemies.iter().map(|e| e.pos)) {
+        let actor = ws(pos.x, pos.y);
+        let dx = (actor.x - feet.x).abs();
+        let dy = feet.y - actor.y;
+        let half = size.x * 0.5 + 13.0;
+        if dy > 0.0 && dy < size.y + 12.0 && dx < half {
+            // Плавные края маски, максимум прозрачности на центральной оси.
+            let weight = ((half - dx) / 22.0).clamp(0.0, 1.0) * (dy / 12.0).clamp(0.0, 1.0);
+            alpha = alpha.min(1.0 - weight * 0.78);
+        }
+    }
+    alpha
+}
+
+fn draw_enemy_warnings(p: &mut Painter, s: &GameState) {
+    let danger = Rgb(1.0, 0.29, 0.20);
+    let rim = Rgb(1.0, 0.65, 0.36);
+    for e in &s.enemies {
+        let def = enemy_def(e.kind);
+        let (dir, charge, progress) = match e.state {
+            EnemyState::Windup { frames, dir, charge } => (dir, charge, (1.0 - frames as f32 / def.windup.max(1) as f32).clamp(0.0, 1.0)),
+            EnemyState::Charging { dir, .. } => (dir, true, 1.0),
+            _ => continue,
+        };
+        let feet = ws(e.pos.x, e.pos.y);
+        if charge {
+            let path = s.enemy_charge_preview(e);
+            let radius = (def.radius + PLAYER_RADIUS + 0.1) * TW;
+            // Дискретные кольца и линии показывают фактическую прогнозируемую траекторию до стены.
+            for (i, q) in path.iter().enumerate() {
+                if i % 4 == 0 || i + 1 == path.len() {
+                    let center = ws(q.x, q.y);
+                    p.ground_circle(center, radius, cola(danger, 0.10 + 0.10 * progress));
+                    p.ground_arc(center, radius, 0.0, std::f32::consts::TAU, cola(rim, 0.58), 1.5);
+                }
             }
+        } else if let Some(area) = enemy_strike_area(e.kind, e.pos, dir) {
+            let c = ws(area.center.x, area.center.y);
+            let radius = area.danger_radius() * TW;
+            // Постоянная граница совпадает с условием попадания; заполнение показывает время до удара.
+            p.ground_circle(c, radius, cola(danger, 0.09 + 0.20 * progress));
+            p.ground_circle(c, radius * progress, cola(danger, 0.12));
+            p.ground_arc(c, radius, 0.0, std::f32::consts::TAU, cola(rim, 0.86), 2.5);
+            p.ground_arc(c, radius, -std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * progress, cola(danger, 1.0), 4.0);
+        } else if e.kind == EnemyKind::Navka {
+            // У снаряда линия направления, не круг взрыва. Конец — только маркер прицеливания.
+            let end = ws(e.pos.x + dir.x * 2.5, e.pos.y + dir.y * 2.5);
+            p.line(feet, end, cola(danger, 0.24 + 0.42 * progress), 5.0);
+            p.line(feet, end, cola(rim, 0.8), 1.5);
+            p.ground_arc(end, 0.55 * TW, 0.0, std::f32::consts::TAU, cola(rim, 0.7), 1.5);
         }
     }
 }
 
-/// Туман у краёв и дымка над трясиной — затемняем периметр.
-fn draw_fog(p: &mut Painter, s: &GameState, time: f32) {
-    let fog = s.floor.theme.light.fog;
+fn draw_exit_markers(p: &mut Painter, s: &GameState, time: f32) {
+    if !s.cleared[s.room] || s.outcome.is_some() { return; }
+    for dir in Dir::ALL {
+        let Some(next) = s.floor.neighbor(s.room, dir) else { continue };
+        if !s.current_room().has_door(dir) { continue; }
+        let (x, y) = Room::door_pos(dir);
+        let (dx, dy) = dir.delta();
+        let c = ws(x as f32 + 0.5 - dx as f32 * 0.65, y as f32 + 0.5 - dy as f32 * 0.65);
+        let forward = Vector2::new(dx as f32, dy as f32 * PERSP).normalized();
+        let side = Vector2::new(-forward.y, forward.x);
+        let pulse = 0.64 + 0.16 * (time * 3.0).sin();
+        let color = if s.visited[next] { palette::BONE } else { palette::GOLD };
+        p.ground_circle(c, TW * 0.31, cola(color, 0.10));
+        p.ground_arc(c, TW * 0.31, 0.0, std::f32::consts::TAU, cola(color, pulse), 2.0);
+        let tip = c + forward * 11.0;
+        p.line(c - forward * 9.0, tip, cola(color, 0.95), 2.5);
+        p.line(tip, tip - forward * 7.0 + side * 6.0, cola(color, 0.95), 2.5);
+        p.line(tip, tip - forward * 7.0 - side * 6.0, cola(color, 0.95), 2.5);
+    }
+}
+
+fn draw_light_glows(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
+    let Some(soft) = a.env("light_soft") else { return };
+    for pr in &s.current_room().props {
+        if let Some((c, r)) = prop_def(pr.kind).light {
+            let pulse = 0.93 + 0.07 * (time * 7.0 + pr.x as f32).sin();
+            let center = ws(pr.x as f32 + 0.5, pr.y as f32 + 0.5);
+            let size = Vector2::new(TW, TH) * (r * 1.85 * pulse);
+            p.sprite_rect(soft, center - size * 0.5, size, cola(c, 0.24));
+        }
+    }
+}
+
+/// Дымка остаётся на периферии и не перекрывает контуры атак и героя.
+fn draw_fog(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
+    let Some(soft) = a.env("light_soft") else { return };
     let w = ROOM_W as f32 * TW;
     let h = ROOM_H as f32 * TH;
     let o = ws(0.0, 0.0);
-    for i in 0..8 {
-        let inset = i as f32 * 5.0;
-        let a = 0.05 * (1.0 - i as f32 / 8.0);
-        p.frame(o + Vector2::new(inset - 40.0, inset - 70.0), Vector2::new(w + 80.0 - inset * 2.0, h + 70.0 - inset * 2.0), cola(palette::VOID, a * 4.0), 8.0);
-    }
-    // медленно плывущие клочья тумана
     for k in 0..5 {
-        let t = time * 0.05 + k as f32 * 0.37;
-        let x = (t.fract()) * (w + 200.0) - 100.0;
-        let y = (k as f32 * 0.23 + 0.1).fract() * h;
-        p.ground_circle(o + Vector2::new(x, y), 90.0, cola(fog, 0.025));
+        let t = time * 0.025 + k as f32 * 0.23;
+        let x = t.fract() * (w + 220.0) - 110.0;
+        let y = if k % 2 == 0 { 14.0 } else { h - 9.0 };
+        let size = Vector2::new(220.0, 55.0);
+        let center = o + Vector2::new(x, y);
+        p.sprite_rect(soft, center - size * 0.5, size, cola(s.floor.theme.light.fog, 0.035));
     }
 }
