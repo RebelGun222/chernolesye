@@ -18,6 +18,8 @@
 //! - [`rig`]       — скелетная анимация персонажей (позы из состояния боя).
 
 pub mod animation;
+pub mod attack_visual;
+pub mod combat_geometry;
 pub mod class;
 pub mod floor;
 pub mod enemy_frames;

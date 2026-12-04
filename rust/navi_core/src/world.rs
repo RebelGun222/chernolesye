@@ -7,7 +7,8 @@ use crate::animation::{ComboState, HitShape, Phase, WeaponKind};
 use crate::class::{class_def, compute_build, Build};
 use crate::floor::{generate_floor_1, Floor};
 use crate::items::{item, roll_item, Affinity, Equipment};
-use crate::math::{wrap_angle, V2};
+use crate::math::V2;
+use crate::combat_geometry::melee_hits;
 use crate::rng::Rng;
 use crate::room::{Room, RoomKind, CENTER};
 use crate::room_kit::{prop_def, Dir, Interaction, Tile};
@@ -538,7 +539,7 @@ impl GameState {
             self.player.hp += new_max - old_max;
         }
         self.player.hp = self.player.hp.min(new_max);
-        self.player.combo = ComboState::default();
+        self.player.combo = ComboState { swing_id: self.player.combo.swing_id, ..ComboState::default() };
         let name = class_def(self.player.build.class).name;
         self.say(format!("Класс: {name}"));
     }
@@ -617,6 +618,12 @@ impl GameState {
                 self.begin_swing();
             }
             self.resolve_swing();
+            if self.hitstop > 0 {
+                // Не проскочить позу попадания при attack_speed > 1.
+                // Целые неиспользованные кадры не догоняем после заморозки.
+                self.player.attack_accum = self.player.attack_accum.fract();
+                break;
+            }
         }
         if !self.player.combo.playing {
             self.player.attack_accum = 0.0;
@@ -672,7 +679,7 @@ impl GameState {
             return;
         }
         let (lo, hi) = match self.player.swept {
-            None => (pose.angle.min(anim.pose(anim.windup).angle), pose.angle.max(anim.pose(anim.windup).angle)),
+            None => (pose.angle.min(anim.windup_angle()), pose.angle.max(anim.windup_angle())),
             Some((lo, hi)) => (lo.min(pose.angle), hi.max(pose.angle)),
         };
         self.player.swept = Some((lo, hi));
@@ -704,35 +711,7 @@ impl GameState {
                 continue;
             }
             let r = enemy_def(e.kind).radius;
-            let to = e.pos - ppos;
-            let d = to.len();
-            let hit = match anim.shape {
-                HitShape::Arc => {
-                    if d > anim.reach + r {
-                        false
-                    } else if d < 0.6 {
-                        true
-                    } else {
-                        let rel = wrap_angle(to.angle() - dir.angle());
-                        let tol = (r / d).atan();
-                        if hi - lo >= std::f32::consts::TAU - 0.01 {
-                            true
-                        } else {
-                            rel >= lo - tol && rel <= hi + tol
-                        }
-                    }
-                }
-                HitShape::Thrust { width } => {
-                    let along = to.dot(dir);
-                    let perp = (to - dir * along).len();
-                    along > -r && along <= anim.reach + r && perp <= width / 2.0 + r
-                }
-                HitShape::Slam => {
-                    let c = ppos + dir * (anim.reach * 0.8);
-                    e.pos.dist(c) <= anim.reach + r
-                }
-                HitShape::Projectile { .. } => false,
-            };
+            let hit = melee_hits(&anim, dir, (lo, hi), e.pos - ppos, r);
             if hit {
                 hits.push(i);
             }

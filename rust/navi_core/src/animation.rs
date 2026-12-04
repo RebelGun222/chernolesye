@@ -128,13 +128,17 @@ impl AttackAnim {
         frame >= self.total().saturating_sub(self.cancel_window)
     }
 
+    /// Конец замаха и начало пройденной боевой дуги.
+    pub fn windup_angle(&self) -> f32 {
+        let dir = if self.arc_to >= self.arc_from { 1.0 } else { -1.0 };
+        self.arc_from.to_radians() - dir * self.windup_pullback.to_radians()
+    }
+
     /// Поза в кадре `frame`.
     pub fn pose(&self, frame: u16) -> Pose {
         let from = self.arc_from.to_radians();
         let to = self.arc_to.to_radians();
-        // замах уходит в сторону, противоположную движению дуги
-        let dir = if to >= from { 1.0 } else { -1.0 };
-        let back = from - dir * self.windup_pullback.to_radians();
+        let back = self.windup_angle();
         let phase = self.phase_at(frame);
         match phase {
             Phase::Windup => {
@@ -142,7 +146,9 @@ impl AttackAnim {
                 Pose { phase, t, angle: lerp(from, back, ease_in_out(t)), reach: self.reach * lerp(0.7, 0.6, t), lunge: 0.0, trail: false }
             }
             Phase::Active => {
-                let t = (frame - self.windup) as f32 / self.active.max(1) as f32;
+                // Последний активный кадр обязан достичь конца дуги.
+                // Для выстрела из одного кадра сразу используем конечную позу.
+                let t = if self.active <= 1 { 1.0 } else { (frame - self.windup) as f32 / (self.active - 1) as f32 };
                 let e = ease_out_cubic(t);
                 Pose { phase, t, angle: lerp(back, to, e), reach: self.reach * lerp(0.8, 1.0, e), lunge: self.lunge * e, trail: true }
             }
@@ -324,7 +330,8 @@ mod tests {
                 // поза непрерывна на границе удар → откат
                 let end_active = anim.pose(anim.windup + anim.active - 1);
                 let start_rec = anim.pose(anim.windup + anim.active);
-                assert!((end_active.angle - start_rec.angle).abs() < 0.8, "{}: рывок позы", anim.name);
+                assert!((end_active.angle - start_rec.angle).abs() < 0.0001, "{}: рывок позы", anim.name);
+                assert!((end_active.lunge - start_rec.lunge).abs() < 0.0001, "{}: рывок перемещения", anim.name);
             }
         }
     }

@@ -3,7 +3,6 @@
 
 use godot::prelude::*;
 
-use navi_core::animation::HitShape;
 use navi_core::math::V2;
 use navi_core::rig::{corpse_parts, enemy_parts, species, Placed, Tint};
 use navi_core::hero_frames::HeroVisual;
@@ -283,8 +282,9 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
             Item::Player => {
                 let feet = ws(s.player.pos.x, s.player.pos.y);
                 shadow(p, a, feet, 1.18);
-                draw_attack_trail(p, s);
-                let parts = HeroVisual::from_game(s).parts(PERSP, CHAR_SCALE, time);
+                let visual = HeroVisual::from_game(s);
+                let parts = visual.parts(PERSP, CHAR_SCALE, time);
+                crate::attack_fx::draw(p, a, feet, &visual, &parts);
                 let l = light_at(s, s.player.pos.x, s.player.pos.y, time);
                 draw_parts(p, a, &parts, feet, (l.0.max(0.88), l.1));
             }
@@ -343,30 +343,6 @@ fn draw_prop(p: &mut Painter, a: &Assets, s: &GameState, i: usize, time: f32) {
             let label = format!("E — {}", def.name);
             p.text_centered(feet.x, feet.y - tex.get_size().y * SPRITE_SCALE - 8.0, &label, 14, col(palette::GOLD));
         }
-    }
-}
-
-fn draw_attack_trail(p: &mut Painter, s: &GameState) {
-    let pl = &s.player;
-    let combo = pl.build.weapon.combo();
-    let Some(anim) = pl.combo.current(combo) else { return };
-    let pose = anim.pose(pl.combo.frame);
-    if !pose.trail {
-        return;
-    }
-    let Some((lo, hi)) = pl.swept else { return };
-    let center = ws(pl.pos.x, pl.pos.y) - Vector2::new(0.0, 12.0);
-    let base = pl.swing_dir.angle();
-    match anim.shape {
-        HitShape::Arc => {
-            p.ground_arc(center, anim.reach * TW * 0.9, base + lo, base + hi, cola(anim.trail, 0.55), TW * 0.28);
-            p.ground_arc(center, anim.reach * TW * 0.95, base + lo, base + hi, cola(palette::BONE, 0.7), 2.0);
-        }
-        HitShape::Thrust { width } => {
-            let end = center + Vector2::new(pl.swing_dir.x * TW, pl.swing_dir.y * TH) * anim.reach;
-            p.line(center, end, cola(anim.trail, 0.5), width * TW * 0.6);
-        }
-        _ => {}
     }
 }
 

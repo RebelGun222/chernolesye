@@ -3,7 +3,8 @@
 //! Поза тела выбирается по игровым фазам, оружие и перекрывающая кисть независимы.
 //! Доспех пока нарисован на кадрах; это один комплект, не финальная система экипировки.
 
-use crate::animation::{HitShape, Phase, Pose as AttackPose, WeaponKind};
+use crate::animation::{HitShape, Phase, WeaponKind};
+use crate::attack_visual::{AttackStage, AttackVisual};
 use crate::items::Slot;
 use crate::math::V2;
 use crate::rig::{to_screen_dir, weapon_key, Aff, Placed, Tint};
@@ -58,7 +59,7 @@ pub struct HeroVisual {
     walk_phase: f32,
     weapon: WeaponKind,
     weapon_sprite: Option<&'static str>,
-    attack: Option<(AttackPose, HitShape)>,
+    attack: Option<AttackVisual>,
     cast: Option<CastVisual>,
     dashing: bool,
     hurt_timer: f32,
@@ -70,7 +71,7 @@ impl HeroVisual {
     pub fn from_game(gs: &GameState) -> Self {
         let p = &gs.player;
         let weapon = p.build.weapon;
-        let attack = p.combo.current(weapon.combo()).map(|a| (a.pose(p.combo.frame), a.shape));
+        let attack = p.combo.current(weapon.combo()).map(|a| AttackVisual::new(a, p.combo.frame, p.swing_dir));
         let cast = p.cast.map(|c| {
             let def = crate::skills::skill(c.skill);
             CastVisual { dir: c.dir, progress: (c.frame as f32 / def.cast_windup.max(1) as f32).clamp(0.0, 1.0), anim: def.cast_anim }
@@ -119,13 +120,12 @@ impl HeroVisual {
                 else if matches!(cast.anim, "cast_raise" | "cast_slam") { Frame::Windup }
                 else { Frame::Active };
         }
-        if let Some((pose, _)) = self.attack {
-            return match pose.phase {
-                Phase::Windup if pose.t < 0.25 => Frame::Guard,
-                Phase::Windup => Frame::Windup,
-                Phase::Active => Frame::Active,
-                Phase::Recovery if pose.t < 0.75 => Frame::Recovery,
-                Phase::Recovery | Phase::Done => Frame::Guard,
+        if let Some(attack) = self.attack {
+            return match attack.stage() {
+                AttackStage::Anticipation | AttackStage::Return => Frame::Guard,
+                AttackStage::Windup => Frame::Windup,
+                AttackStage::Impact => Frame::Active,
+                AttackStage::FollowThrough => Frame::Recovery,
             };
         }
         if self.hurt_timer < 0.18 { return Frame::Hurt; }
@@ -146,7 +146,9 @@ impl HeroVisual {
                 }
                 return local_angle(cast.dir, persp, flip);
             }
-            if let Some((pose, shape)) = self.attack {
+            if let Some(attack) = self.attack {
+                let pose = attack.pose;
+                let shape = attack.anim.shape;
                 let base = local_angle(self.swing, persp, flip);
                 if matches!(shape, HitShape::Slam) {
                     let top = -std::f32::consts::FRAC_PI_2;
@@ -156,7 +158,7 @@ impl HeroVisual {
                         _ => base + (info.rest_deg.to_radians() - base) * pose.t,
                     };
                 }
-                return base + if flip { -pose.angle } else { pose.angle };
+                return attack.angle(FRAMES[Frame::Guard as usize].rest_deg.to_radians(), persp, flip);
             }
         }
         if self.dead || self.dashing { return info.rest_deg.to_radians(); }
@@ -165,6 +167,11 @@ impl HeroVisual {
             WeaponKind::Spear | WeaponKind::Staff => -0.9,
             _ => info.rest_deg.to_radians(),
         }
+    }
+
+    /// Снимок для VFX, совпадает с текущей позой тела.
+    pub fn attack_visual(&self) -> Option<AttackVisual> {
+        if self.dead || self.dashing || self.cast.is_some() { None } else { self.attack }
     }
 
     /// Слои в порядке рисования: тело -> оружие -> кисть.

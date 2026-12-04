@@ -10,6 +10,7 @@
 //! (см. `docs/ART.md`).
 
 mod assets;
+mod attack_fx;
 mod hud;
 mod paint;
 mod rig_data;
