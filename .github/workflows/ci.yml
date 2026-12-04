@@ -59,7 +59,14 @@ jobs:
           unzip -q godot.zip -d godot_bin
           echo "GODOT=$(ls $PWD/godot_bin/Godot_v*linux.x86_64)" >> "$GITHUB_ENV"
       - name: Импорт
-        run: $GODOT --headless --path godot --import 2>&1 | tail -5
+        run: |
+          set -o pipefail
+          "$GODOT" --headless --path godot --import 2>&1 | tee import.log
+          if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
+      - name: Тесты обновлений в Godot
+        run: |
+          "$GODOT" --headless --path godot --script res://updates/test_release_policy.gd
+          "$GODOT" --headless --path godot --script res://updates/test_startup.gd
       - name: Съёмка
         run: |
           mkdir -p frames shots
@@ -130,6 +137,11 @@ jobs:
           $exe = Get-ChildItem godot_bin -Filter "*console.exe" | Select-Object -First 1
           "GODOT=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Версия по тегу
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: python tools/release_build.py stamp "$env:GITHUB_REF_NAME"
+
       - name: Импорт и экспорт
         shell: pwsh
         run: |
@@ -154,16 +166,6 @@ jobs:
             build/Chernolesye.exe
             build/*.dll
 
-      - name: Zip для релиза
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: Compress-Archive -Path build\Chernolesye.exe,build\*.dll -DestinationPath Chernolesye-windows.zip
-
-      - name: Релиз (по тегу v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Chernolesye-windows.zip
 
   macos:
     name: Сборка macOS (.app)
@@ -194,6 +196,10 @@ jobs:
           cp -R tpl/templates/* "$dest/"
           echo "GODOT=$PWD/godot_bin/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
 
+      - name: Версия по тегу
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 tools/release_build.py stamp "$GITHUB_REF_NAME"
+
       - name: Импорт и экспорт
         run: |
           mkdir -p build
@@ -217,8 +223,47 @@ jobs:
           name: Chernolesye-macos
           path: build/Chernolesye-macOS.zip
 
-      - name: Релиз (по тегу v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+
+  release:
+    name: Публикация обеих платформ
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/dev/hero-frame-animation')
+    runs-on: ubuntu-latest
+    needs: [test, screenshots, windows, macos]
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
-          files: build/Chernolesye-macOS.zip
+          name: Chernolesye-windows
+          path: release/windows
+      - uses: actions/download-artifact@v5
+        with:
+          name: Chernolesye-macos
+          path: release/macos
+      - name: Проверить и упаковать релиз
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(sed -n 's/^config\/version="\([^"]*\)"$/\1/p' godot/project.godot)"
+          fi
+          python3 tools/release_build.py stamp "$tag"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          python3 tools/release_build.py windows-zip release/windows release/Chernolesye-windows.zip
+          python3 tools/release_build.py check-macos release/macos/Chernolesye-macOS.zip
+      - name: Опубликовать только после готовности обеих сборок
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$RELEASE_TAG"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version $tag already exists; bump config/version for a new release."
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Чернолесье $tag" --generate-notes
+          gh release upload "$tag" release/Chernolesye-windows.zip release/macos/Chernolesye-macOS.zip
+          gh release edit "$tag" --draft=false --latest

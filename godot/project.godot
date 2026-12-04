@@ -6,7 +6,8 @@ config_version=5
 
 config/name="Чернолесье"
 config/description="Рогалик в славянском дарк-фэнтези: процедурные этажи, класс из предметов."
-run/main_scene="res://main.tscn"
+config/version="0.2.0"
+run/main_scene="res://startup.tscn"
 config/features=PackedStringArray("4.7")
 
 [display]
