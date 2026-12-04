@@ -266,4 +266,7 @@ jobs:
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Чернолесье $tag" --generate-notes
           gh release upload "$tag" release/Chernolesye-windows.zip release/macos/Chernolesye-macOS.zip
-          gh release edit "$tag" --draft=false --latest
+          # Builds may complete out of order. Never make an older version latest.
+          current="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          latest="$(python3 -c 'import sys; v=lambda s: tuple(map(int,s.lstrip("v").split("."))); print("true" if not sys.argv[2] or v(sys.argv[1]) > v(sys.argv[2]) else "false")' "$tag" "$current")"
+          gh release edit "$tag" --draft=false --latest="$latest"
