@@ -70,6 +70,7 @@ jobs:
               --resolution 1280x720 --write-movie "$PWD/frames/$name.png" --fixed-fps 30 --quit-after 150 \
               -- --demo "$@" > "frames/$name.log" 2>&1 || { cat "frames/$name.log"; return 1; }
             grep -q "Chernolesye: hero atlas ready (24/24)" "frames/$name.log"
+            grep -q "Chernolesye: upyr atlas ready (22/22)" "frames/$name.log"
             grep -q "Chernolesye: first frame drawn" "frames/$name.log"
             if grep -E "ERROR|panic|не найдена текстура" "frames/$name.log" | grep -v f_wav; then return 1; fi
             ffmpeg -hide_banner -loglevel error -framerate 30 -pattern_type glob -i "$PWD/frames/$name*.png" -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$PWD/shots/$name.mp4"

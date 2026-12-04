@@ -86,6 +86,13 @@ impl Assets {
             godot_error!("Chernolesye: incomplete hero atlas ({}/24)", frame_count);
         }
 
+        let upyr_count = parts.keys().filter(|key| key.starts_with("upyr_frame/")).count();
+        if upyr_count == 22 {
+            godot_print!("Chernolesye: upyr atlas ready (22/22)");
+        } else {
+            godot_error!("Chernolesye: incomplete upyr atlas ({}/22)", upyr_count);
+        }
+
         let mut portraits = HashMap::new();
         for k in ["warrior", "mage", "tinker", "outcast"] {
             if let Some(t) = tex(&format!("res://art/portraits/{k}.png")) {

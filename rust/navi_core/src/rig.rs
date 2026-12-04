@@ -566,7 +566,7 @@ mod tests {
     fn enemies_and_corpses_assemble() {
         let gs = GameState::new(9);
         for kind in [EnemyKind::Upyr, EnemyKind::Bolotnik, EnemyKind::Navka, EnemyKind::Volkolak, EnemyKind::Likho] {
-            let e = Enemy { id: 1, kind, pos: V2::new(5.0, 5.0), knock: V2::ZERO, hp: 1.0, max_hp: 1.0, state: EnemyState::Chase, last_swing: 0, slow: 0.0, flash: 0, pattern: 0, vel: V2::ZERO, walk_phase: 0.0, facing_x: -1.0 };
+            let e = Enemy { id: 1, kind, pos: V2::new(5.0, 5.0), knock: V2::ZERO, hp: 1.0, max_hp: 1.0, state: EnemyState::Chase, last_swing: 0, slow: 0.0, flash: 0, pattern: 0, vel: V2::ZERO, walk_phase: 0.0, facing_x: -1.0, facing_dir: V2::new(-1.0, 0.0) };
             assert!(enemy_parts(&e, gs.player.pos, 0.8, 0.5, 1.0).len() >= 5);
             let c = Corpse { kind, pos: e.pos, facing_x: 1.0, age: 5.0 };
             let parts = corpse_parts(&c, 0.5);

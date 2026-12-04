@@ -258,7 +258,9 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
                 let sp = species(e.kind);
                 let feet = ws(e.pos.x, e.pos.y);
                 shadow(p, a, feet, sp.scale);
-                let parts = enemy_parts(e, s.player.pos, PERSP, CHAR_SCALE, time);
+                let parts = if e.kind == EnemyKind::Upyr {
+                    vec![navi_core::enemy_frames::upyr_part(e, CHAR_SCALE * sp.scale, time)]
+                } else { enemy_parts(e, s.player.pos, PERSP, CHAR_SCALE, time) };
                 let l = light_at(s, e.pos.x, e.pos.y, time);
                 draw_parts(p, a, &parts, feet, (l.0.max(0.86), l.1));
                 // полоска здоровья
@@ -272,7 +274,9 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
             Item::Corpse(i) => {
                 let c = &s.corpses[i];
                 let feet = ws(c.pos.x, c.pos.y);
-                let parts = corpse_parts(c, CHAR_SCALE);
+                let parts = if c.kind == EnemyKind::Upyr {
+                    vec![navi_core::enemy_frames::upyr_corpse(c, CHAR_SCALE * species(c.kind).scale)]
+                } else { corpse_parts(c, CHAR_SCALE) };
                 let l = light_at(s, c.pos.x, c.pos.y, time);
                 draw_parts(p, a, &parts, feet, (l.0 * 0.7, l.1));
             }

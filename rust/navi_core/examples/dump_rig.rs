@@ -41,7 +41,7 @@ fn main() {
     g2.step(&Input { move_dir: V2::new(-1.0, 0.0), aim: left, dash: true, ..Default::default() });
     dump("10_dash_left", &hero_parts(&g2, persp, 1.0, 0.0));
     for (i, kind) in [EnemyKind::Upyr, EnemyKind::Bolotnik, EnemyKind::Navka, EnemyKind::Volkolak, EnemyKind::Likho].into_iter().enumerate() {
-        let mut e = Enemy { id: 1, kind, pos: V2::new(5.0, 5.0), knock: V2::ZERO, hp: 1.0, max_hp: 1.0, state: EnemyState::Chase, last_swing: 0, slow: 0.0, flash: 0, pattern: 0, vel: V2::ZERO, walk_phase: 0.0, facing_x: 1.0 };
+        let mut e = Enemy { id: 1, kind, pos: V2::new(5.0, 5.0), knock: V2::ZERO, hp: 1.0, max_hp: 1.0, state: EnemyState::Chase, last_swing: 0, slow: 0.0, flash: 0, pattern: 0, vel: V2::ZERO, walk_phase: 0.0, facing_x: 1.0, facing_dir: V2::new(1.0, 0.0) };
         dump(&format!("{}_e{i}_idle", 11 + i * 2), &enemy_parts(&e, V2::new(8.0, 5.0), persp, 1.0, 0.0));
         e.state = EnemyState::Windup { frames: 2, dir: V2::new(1.0, 0.0), charge: false };
         dump(&format!("{}_e{i}_windup", 12 + i * 2), &enemy_parts(&e, V2::new(8.0, 5.0), persp, 1.0, 0.0));

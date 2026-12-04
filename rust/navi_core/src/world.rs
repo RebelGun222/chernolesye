@@ -133,8 +133,10 @@ pub struct Enemy {
     pub vel: V2,
     /// Фаза шага для анимации ходьбы.
     pub walk_phase: f32,
-    /// Куда смотрит (−1 влево, +1 вправо).
+    /// Куда смотрит (−1 влево, +1 вправо), старый риг.
     pub facing_x: f32,
+    /// Полное направление для рисованных ракурсов; фиксируется при атаке.
+    pub facing_dir: V2,
 }
 
 /// Труп для анимации смерти.
@@ -431,6 +433,7 @@ impl GameState {
                 vel: V2::ZERO,
                 walk_phase: 0.0,
                 facing_x: 1.0,
+                facing_dir: V2::new(0.0, 1.0),
             });
             self.next_id += 1;
         }
@@ -932,6 +935,7 @@ impl GameState {
             let to_p = ppos - e.pos;
             let dist = to_p.len();
             let dir = to_p.norm();
+            let previous_state = e.state;
             e.state = match e.state {
                 EnemyState::Chase => {
                     let want_range = match e.kind {
@@ -1005,6 +1009,16 @@ impl GameState {
             if fx.abs() > 1e-3 {
                 e.facing_x = fx.signum();
             }
+            let facing = match e.state {
+                EnemyState::Windup { dir, .. } | EnemyState::Charging { dir, .. } => dir,
+                EnemyState::Recover { .. } => match previous_state {
+                    EnemyState::Windup { dir, .. } | EnemyState::Charging { dir, .. } => dir,
+                    _ => e.facing_dir,
+                },
+                EnemyState::Chase if d.len() > 0.001 => d.norm(),
+                EnemyState::Chase => dir,
+            };
+            if facing.len() > 0.001 { e.facing_dir = facing.norm(); }
             self.enemies[idx] = e;
         }
         // расталкиваем врагов, чтобы не слипались
@@ -1312,6 +1326,7 @@ mod tests {
             vel: V2::ZERO,
             walk_phase: 0.0,
             facing_x: 1.0,
+                facing_dir: V2::new(0.0, 1.0),
         });
         let aim = V2::new(12.0, 5.5);
         gs.step(&Input { aim, attack: true, ..Default::default() });
