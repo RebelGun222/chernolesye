@@ -1,4 +1,9 @@
-[gd_scene format=3]
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://mobile/touch_controls.gd" id="1_touch"]
 
 [node name="Main" type="ChernolesyeGame"]
 seed = 0
+
+[node name="TouchControls" type="Node2D" parent="."]
+script = ExtResource("1_touch")

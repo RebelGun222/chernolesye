@@ -10,3 +10,6 @@ windows.debug.x86_64 = "res://bin/navi_gd.dll"
 windows.release.x86_64 = "res://bin/navi_gd.dll"
 macos.debug = "res://bin/libnavi_gd.dylib"
 macos.release = "res://bin/libnavi_gd.dylib"
+
+android.debug.arm64 = "res://bin/android/arm64/libnavi_gd.so"
+android.release.arm64 = "res://bin/android/arm64/libnavi_gd.so"

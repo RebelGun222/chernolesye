@@ -35,6 +35,7 @@ static func select(data: Variant, current: String, platform: String) -> Dictiona
 	match platform:
 		"Windows": name = "Chernolesye-windows.zip"
 		"macOS": name = "Chernolesye-macOS.zip"
+		"Android": name = "Chernolesye-android.apk"
 		_: return {}
 	var assets: Variant = data.get("assets", [])
 	if not assets is Array:

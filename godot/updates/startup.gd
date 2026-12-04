@@ -22,7 +22,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless" or "--demo" in OS.get_cmdline_user_args() or "--no-update" in OS.get_cmdline_user_args():
 		_start_game()
 		return
-	if OS.get_name() not in ["Windows", "macOS"]:
+	if OS.get_name() not in ["Windows", "macOS", "Android"]:
 		_start_game()
 		return
 	_create_ui()
@@ -131,6 +131,13 @@ func _on_action() -> void:
 			_status.text = "Архив сохранён: " + ProjectSettings.globalize_path(_final)
 		return
 	if _state != "offer" and _state != "failed":
+		return
+	if OS.get_name() == "Android":
+		if OS.shell_open(str(_release.url)) == OK:
+			_status.text = "APK открыт в браузере. После скачивания установите его через системный установщик."
+			_later.text = "Играть"
+		else:
+			_status.text = "Не удалось открыть загрузку APK."
 		return
 	var folder := DIR.path_join(str(_release.tag))
 	if DirAccess.make_dir_recursive_absolute(folder) != OK:

@@ -50,9 +50,9 @@ fn bar(p: &mut Painter, pos: Vector2, size: Vector2, k: f32, fill: Rgb, back: Rg
     p.frame(pos, size, col(palette::SOOT.scale(0.5)), 2.0);
 }
 
-pub fn draw_hud(p: &mut Painter, a: &Assets, s: &GameState, seed: u64, time: f32) {
+pub fn draw_hud(p: &mut Painter, a: &Assets, s: &GameState, seed: u64, time: f32, mobile: bool) {
     draw_side_panel(p, a, s, seed);
-    draw_bottom(p, s, time);
+    if mobile { draw_mobile_bottom(p, s); } else { draw_bottom(p, s, time); }
     draw_boss_bar(p, s);
     draw_room_title(p, s);
     if let Some(o) = s.outcome {
@@ -62,7 +62,7 @@ pub fn draw_hud(p: &mut Painter, a: &Assets, s: &GameState, seed: u64, time: f32
         };
         p.rect(Vector2::new(0.0, 250.0), Vector2::new(944.0, 120.0), cola(palette::VOID, 0.85));
         p.text_centered(482.0, 305.0, title, 34, col(c));
-        p.text_centered(482.0, 345.0, "Enter — новый забег", 18, col(palette::BONE));
+        p.text_centered(482.0, 345.0, if mobile { "Нажми «Заново»" } else { "Enter — новый забег" }, 18, col(palette::BONE));
     }
 }
 
@@ -289,5 +289,21 @@ fn draw_boss_bar(p: &mut Painter, s: &GameState) {
         let y = 40.0;
         p.text_centered(x + w / 2.0, y - 6.0, "Лихо Одноглазое", 16, col(palette::BONE));
         bar(p, Vector2::new(x, y), Vector2::new(w, 12.0), e.hp / e.max_hp, palette::BLOOD, palette::SOOT);
+    }
+}
+
+fn draw_mobile_bottom(p: &mut Painter, s: &GameState) {
+    let pl = &s.player;
+    panel(p, Vector2::new(8.0, BOTTOM_Y), Vector2::new(928.0, 188.0));
+    let x = 225.0;
+    let y = 538.0;
+    bar(p, Vector2::new(x,y), Vector2::new(340.0,20.0), pl.hp/pl.build.max_hp, palette::BLOOD, palette::SOOT);
+    p.text(Vector2::new(x+6.0,y+15.0), &format!("Здоровье {:.0}/{:.0}",pl.hp.max(0.0),pl.build.max_hp),14,col(palette::BONE));
+    bar(p, Vector2::new(x,y+24.0), Vector2::new(340.0,12.0), pl.spirit/MAX_SPIRIT,palette::NAV,palette::SOOT);
+    p.text(Vector2::new(x+6.0,y+35.0), &format!("Дух {:.0}",pl.spirit),11,col(palette::BONE));
+    p.text(Vector2::new(x, y+55.0), &format!("Рывок {:.1}с",pl.dash_cd),14,col(palette::FROST));
+    for i in 0..3 {
+        let name = pl.skill_in_slot(i).map(|id| skill(id).name).unwrap_or("Закрыт");
+        p.text(Vector2::new(x,y+76.0+i as f32*18.0), &format!("{} · {} {:.1}с",i+1,name,pl.cooldowns[i]),13,col(palette::BONE));
     }
 }

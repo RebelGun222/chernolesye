@@ -30,6 +30,12 @@ func _initialize() -> void:
 		var copy := release.duplicate(true)
 		copy.assets[0].merge(bad, true)
 		check(Policy.select(copy, "0.1.0", "Windows").is_empty(), "invalid asset: " + str(bad))
+	var apk := asset.duplicate()
+	apk.name = "Chernolesye-android.apk"
+	apk.browser_download_url = Policy.REPO + "/releases/download/" + tag + "/" + apk.name
+	check(Policy.select(release, "0.1.0", "Android").is_empty(), "missing APK")
+	release.assets.append(apk)
+	check(Policy.select(release, "0.1.0", "Android").get("name") == apk.name, "Android asset")
 	release.prerelease = true
 	check(Policy.select(release, "0.1.0", "Windows").is_empty(), "pre-release")
 	check(Policy.select(null, "0.1.0", "Windows").is_empty(), "invalid JSON")

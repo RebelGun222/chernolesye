@@ -59,6 +59,9 @@ pub struct ChernolesyeGame {
     pending: Edges,
     time: f32,
     first_draw: bool,
+    mobile: bool,
+    touch_move: V2,
+    touch_aim: Option<V2>,
     /// Демо-режим (`-- --demo`): играет бот. Для скриншотов в CI.
     demo: bool,
     demo_room: Option<RoomKind>,
@@ -79,6 +82,9 @@ impl INode2D for ChernolesyeGame {
             pending: Edges::default(),
             time: 0.0,
             first_draw: true,
+            mobile: false,
+            touch_move: V2::ZERO,
+            touch_aim: None,
             demo: false,
             demo_room: None,
             demo_build: Vec::new(),
@@ -91,6 +97,7 @@ impl INode2D for ChernolesyeGame {
         // Аргументы после `--`: --demo, --room=combat|elite|boss|treasure|shrine|merchant,
         // --build=bogatyr|volkhv|tinker|mixed, --seed=N
         let args = Os::singleton().get_cmdline_user_args();
+        self.mobile = Os::singleton().get_name().to_string() == "Android" || args.as_slice().iter().any(|a| a.to_string() == "--touch");
         for a in args.as_slice() {
             let a = a.to_string();
             if a == "--demo" {
@@ -126,7 +133,7 @@ impl INode2D for ChernolesyeGame {
 
     fn process(&mut self, delta: f64) {
         self.time += delta as f32;
-        self.poll_edges();
+        if !self.mobile { self.poll_edges(); }
 
         if self.pending.restart {
             let next = self.current_seed.wrapping_add(1);
@@ -173,7 +180,7 @@ impl INode2D for ChernolesyeGame {
         let mut painter = Painter { ci: self.to_gd().upcast::<Node2D>(), font: ThemeDb::singleton().get_fallback_font(), offset: shake };
         world_view::draw_world(&mut painter, &assets, state, self.time);
         painter.offset = Vector2::ZERO;
-        hud::draw_hud(&mut painter, &assets, state, self.current_seed, self.time);
+        hud::draw_hud(&mut painter, &assets, state, self.current_seed, self.time, self.mobile);
         if self.first_draw {
             self.first_draw = false;
             godot_print!("Chernolesye: first frame drawn");
@@ -217,6 +224,16 @@ impl ChernolesyeGame {
     }
 
     fn sim_input(&self) -> SimInput {
+        if self.mobile {
+            let aim = self.state.as_ref().map(|s| {
+                let pl = &s.player;
+                self.touch_aim.or_else(|| s.enemies.iter().min_by(|a,b|
+                    a.pos.dist(pl.pos).total_cmp(&b.pos.dist(pl.pos))).map(|e| e.pos))
+                    .unwrap_or(pl.pos + if self.touch_move.len() > 0.1 { self.touch_move } else { pl.facing })
+            }).unwrap_or(V2::ZERO);
+            return SimInput { move_dir: self.touch_move, aim, attack: self.pending.attack,
+                dash: self.pending.dash, skill: self.pending.skill, interact: self.pending.interact };
+        }
         let input = Input::singleton();
         let mut mv = V2::ZERO;
         if input.is_key_pressed(Key::W) {
@@ -235,5 +252,22 @@ impl ChernolesyeGame {
         let m = self.base().get_local_mouse_position();
         let aim = V2::new((m.x - ORIGIN.0) / TW, (m.y + 20.0 - ORIGIN.1) / TH);
         SimInput { move_dir: mv, aim, attack: self.pending.attack, dash: self.pending.dash, skill: self.pending.skill, interact: self.pending.interact }
+    }
+}
+
+#[godot_api]
+impl ChernolesyeGame {
+    #[func]
+    fn mobile_input(&mut self, movement: Vector2, target: Vector2, mask: i32) {
+        if !self.mobile { return; }
+        self.touch_move = V2::new(movement.x, movement.y);
+        if mask & 64 != 0 {
+            self.touch_aim = Some(V2::new((target.x - ORIGIN.0) / TW, (target.y + 20.0 - ORIGIN.1) / TH));
+        } else if mask & 31 != 0 { self.touch_aim = None; }
+        self.pending.attack |= mask & 1 != 0;
+        self.pending.dash |= mask & 2 != 0;
+        for i in 0..3 { self.pending.skill[i] |= mask & (4 << i) != 0; }
+        self.pending.interact |= mask & 32 != 0;
+        self.pending.restart |= mask & 128 != 0 && self.state.as_ref().is_some_and(|s| s.outcome.is_some());
     }
 }

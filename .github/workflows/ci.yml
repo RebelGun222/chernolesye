@@ -224,11 +224,109 @@ jobs:
           path: build/Chernolesye-macOS.zip
 
 
+  android:
+    name: Android ARM64 (APK)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: android-arm64
+      - name: SDK and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1" "ndk;28.1.13356709"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ANDROID_HOME/ndk/28.1.13356709/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+      - name: Native libraries
+        run: |
+          ./scripts/build_dev.sh --release
+          cargo build --manifest-path rust/Cargo.toml -p navi_gd --release --target aarch64-linux-android
+          mkdir -p godot/bin/android/arm64
+          cp rust/target/aarch64-linux-android/release/libnavi_gd.so godot/bin/android/arm64/
+      - name: Godot and templates
+        run: |
+          v="$GODOT_VERSION"
+          base="https://github.com/godotengine/godot/releases/download/$v-stable"
+          curl -fsSL "$base/Godot_v$v-stable_linux.x86_64.zip" -o godot.zip
+          curl -fsSL "$base/Godot_v$v-stable_export_templates.tpz" -o templates.zip
+          unzip -q godot.zip -d godot_bin
+          unzip -q templates.zip -d tpl
+          dest="$HOME/.local/share/godot/export_templates/$v.stable"
+          mkdir -p "$dest" "$HOME/.config/godot" build
+          cp -R tpl/templates/* "$dest/"
+          echo "GODOT=$(ls $PWD/godot_bin/Godot_v*linux.x86_64)" >> "$GITHUB_ENV"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.7.tres"
+      - name: Version and signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then python3 tools/release_build.py stamp "$GITHUB_REF_NAME"; fi
+          python3 - <<'PY'
+          import pathlib,re
+          p=pathlib.Path("godot/export_presets.cfg")
+          project=pathlib.Path("godot/project.godot").read_text()
+          v=re.search(r'^config/version="([^"]+)"$',project,re.M)[1]
+          a,b,c=map(int,v.split("."))
+          assert 0<=b<1000 and 0<=c<1000 and 0<a*1000000+b*1000+c<=2100000000
+          s=p.read_text()
+          s=re.sub(r'^version/code=\d+$',f'version/code={a*1000000+b*1000+c}',s,flags=re.M)
+          s=re.sub(r'^version/name="[^"]+"$',f'version/name="{v}"',s,flags=re.M)
+          p.write_text(s)
+          PY
+          key="$RUNNER_TEMP/chernolesye.keystore"
+          if [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_USER" && -n "$KEYSTORE_PASSWORD" ]]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
+            chmod 600 "$key"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$key" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEYSTORE_USER" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "APK_MODE=release" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$key" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "APK_MODE=debug" >> "$GITHUB_ENV"
+          fi
+      - name: Import and APK export
+        run: |
+          set -o pipefail
+          "$GODOT" --headless --path godot --import 2>&1 | tee android-import.log
+          if grep -E "SCRIPT ERROR|Parse Error" android-import.log; then exit 1; fi
+          "$GODOT" --headless --path godot "--export-$APK_MODE" Android ../build/Chernolesye-android.apk 2>&1 | tee android-export.log
+          test -s build/Chernolesye-android.apk
+          unzip -tq build/Chernolesye-android.apk
+          unzip -Z1 build/Chernolesye-android.apk | grep -Fx 'lib/arm64-v8a/libnavi_gd.so'
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/Chernolesye-android.apk
+          echo "$APK_MODE" > build/android-signing-mode.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Chernolesye-android
+          path: |
+            build/Chernolesye-android.apk
+            build/android-signing-mode.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-logs
+          path: android-*.log
+          if-no-files-found: ignore
+
   release:
     name: Публикация обеих платформ
     if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/dev/hero-frame-animation')
     runs-on: ubuntu-latest
-    needs: [test, screenshots, windows, macos]
+    needs: [test, screenshots, windows, macos, android]
     permissions:
       contents: write
     concurrency:
@@ -244,6 +342,10 @@ jobs:
         with:
           name: Chernolesye-macos
           path: release/macos
+      - uses: actions/download-artifact@v5
+        with:
+          name: Chernolesye-android
+          path: release/android
       - name: Проверить и упаковать релиз
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -266,6 +368,11 @@ jobs:
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Чернолесье $tag" --generate-notes
           gh release upload "$tag" release/Chernolesye-windows.zip release/macos/Chernolesye-macOS.zip
+          if [[ "$(cat release/android/android-signing-mode.txt)" == release ]]; then
+            gh release upload "$tag" release/android/Chernolesye-android.apk
+          else
+            echo "Debug APK stays in Actions; permanent Android signing secrets are required for updates."
+          fi
           # Builds may complete out of order. Never make an older version latest.
           current="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
           latest="$(python3 -c 'import sys; v=lambda s: tuple(map(int,s.lstrip("v").split("."))); print("true" if not sys.argv[2] or v(sys.argv[1]) > v(sys.argv[2]) else "false")' "$tag" "$current")"
