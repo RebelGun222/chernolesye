@@ -77,6 +77,13 @@ impl Assets {
             }
         }
 
+        let frame_count = parts.keys().filter(|key| key.starts_with("hero_frame/") || key.starts_with("hero_hand/")).count();
+        if frame_count == 24 {
+            godot_print!("Chernolesye: hero atlas ready (24/24)");
+        } else {
+            godot_error!("Chernolesye: incomplete hero atlas ({}/24)", frame_count);
+        }
+
         let mut portraits = HashMap::new();
         for k in ["warrior", "mage", "tinker", "outcast"] {
             if let Some(t) = tex(&format!("res://art/portraits/{k}.png")) {

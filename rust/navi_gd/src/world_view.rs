@@ -5,7 +5,8 @@ use godot::prelude::*;
 
 use navi_core::animation::HitShape;
 use navi_core::math::V2;
-use navi_core::rig::{corpse_parts, enemy_parts, hero_parts, species, Placed, Tint};
+use navi_core::rig::{corpse_parts, enemy_parts, species, Placed, Tint};
+use navi_core::hero_frames::HeroVisual;
 use navi_core::rng::Rng;
 use navi_core::room::{ROOM_H, ROOM_W};
 use navi_core::room_kit::{prop_def, FloorKind, HazardKind, PropKind, Tile, WallKind};
@@ -275,11 +276,11 @@ pub fn draw_world(p: &mut Painter, a: &Assets, s: &GameState, time: f32) {
             }
             Item::Player => {
                 let feet = ws(s.player.pos.x, s.player.pos.y);
-                shadow(p, a, feet, 1.0);
+                shadow(p, a, feet, 1.18);
                 draw_attack_trail(p, s);
-                let parts = hero_parts(s, PERSP, CHAR_SCALE, time);
+                let parts = HeroVisual::from_game(s).parts(PERSP, CHAR_SCALE, time);
                 let l = light_at(s, s.player.pos.x, s.player.pos.y, time);
-                draw_parts(p, a, &parts, feet, (l.0.max(0.75), l.1));
+                draw_parts(p, a, &parts, feet, (l.0.max(0.88), l.1));
             }
         }
     }

@@ -20,6 +20,7 @@
 pub mod animation;
 pub mod class;
 pub mod floor;
+pub mod hero_frames;
 pub mod items;
 pub mod math;
 pub mod rig;

@@ -53,7 +53,7 @@ jobs:
         run: ./scripts/build_dev.sh --release
       - name: Godot + программный рендер
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils ffmpeg > /dev/null
           v="$GODOT_VERSION"
           curl -fsSL "https://github.com/godotengine/godot/releases/download/$v-stable/Godot_v$v-stable_linux.x86_64.zip" -o godot.zip
           unzip -q godot.zip -d godot_bin
@@ -68,10 +68,16 @@ jobs:
             xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path godot \
               --rendering-method gl_compatibility --rendering-driver opengl3 \
               --resolution 1280x720 --write-movie "$PWD/frames/$name.png" --fixed-fps 30 --quit-after 150 \
-              -- --demo "$@" > "frames/$name.log" 2>&1 || true; grep -E "ERROR|panic" "frames/$name.log" | grep -v f_wav | head -10 || true
+              -- --demo "$@" > "frames/$name.log" 2>&1 || { cat "frames/$name.log"; return 1; }
+            grep -q "Chernolesye: hero atlas ready (24/24)" "frames/$name.log"
+            grep -q "Chernolesye: first frame drawn" "frames/$name.log"
+            if grep -E "ERROR|panic|не найдена текстура" "frames/$name.log" | grep -v f_wav; then return 1; fi
+            ffmpeg -hide_banner -loglevel error -framerate 30 -pattern_type glob -i "$PWD/frames/$name*.png" -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$PWD/shots/$name.mp4"
+            cp "frames/$name.log" "shots/$name.log"
             for f in 20 60 100 140; do
               src=$(printf "%s/frames/%s%08d.png" "$PWD" "$name" "$f")
-              if [ -f "$src" ]; then cp "$src" "shots/${name}_$f.png"; fi
+              test -f "$src"
+              cp "$src" "shots/${name}_$f.png"
             done
           }
           shoot combat --room=combat --build=bogatyr --seed=7
