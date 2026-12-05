@@ -324,8 +324,14 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    name: Публикация обеих платформ
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/dev/hero-frame-animation')
+    name: Публичный релиз (Windows, macOS, Android при наличии)
+    # Android is optional; failed desktop builds or gameplay checks still block publication.
+    if: >-
+      ${{ always() && !cancelled() &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/dev/hero-frame-animation') &&
+      needs.test.result == 'success' && needs.screenshots.result == 'success' &&
+      needs.windows.result == 'success' && needs.macos.result == 'success' }}
     runs-on: ubuntu-latest
     needs: [test, screenshots, windows, macos, android]
     permissions:
@@ -344,6 +350,7 @@ jobs:
           name: Chernolesye-macos
           path: release/macos
       - uses: actions/download-artifact@v5
+        if: needs.android.result == 'success'
         with:
           name: Chernolesye-android
           path: release/android
@@ -360,17 +367,24 @@ jobs:
           python3 tools/release_build.py check-macos release/macos/Chernolesye-macOS.zip
       - name: Опубликовать только после готовности обеих сборок
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           tag="$RELEASE_TAG"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Version $tag already exists; bump config/version for a new release."
-            exit 0
+          if gh release view "$tag" --json isDraft,targetCommitish > existing.json 2>/dev/null; then
+            if [[ "$(jq -r .isDraft existing.json)" != true ]]; then
+              echo "Version $tag already published; bump config/version for new binaries."
+              exit 0
+            fi
+            if [[ "$(jq -r .targetCommitish existing.json)" != "$GITHUB_SHA" ]]; then
+              echo "::error::Existing draft refers to another commit; review it manually."
+              exit 1
+            fi
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Чернолесье $tag" --generate-notes
           fi
-          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Чернолесье $tag" --generate-notes
-          gh release upload "$tag" release/Chernolesye-windows.zip release/macos/Chernolesye-macOS.zip
-          if [[ "$(cat release/android/android-signing-mode.txt)" == release ]]; then
-            gh release upload "$tag" release/android/Chernolesye-android.apk
+          gh release upload "$tag" release/Chernolesye-windows.zip release/macos/Chernolesye-macOS.zip --clobber
+          if [[ -f release/android/android-signing-mode.txt && "$(cat release/android/android-signing-mode.txt)" == release ]]; then
+            gh release upload "$tag" release/android/Chernolesye-android.apk --clobber
           else
             echo "Debug APK stays in Actions; permanent Android signing secrets are required for updates."
           fi
